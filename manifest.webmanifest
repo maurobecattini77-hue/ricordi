@@ -1,0 +1,19 @@
+{
+  "id": "/ricordi/",
+  "name": "Ricordi",
+  "short_name": "Ricordi",
+  "description": "Le mie foto, a schermo intero.",
+  "lang": "it",
+  "start_url": "/ricordi/",
+  "scope": "/ricordi/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#FFF6EA",
+  "theme_color": "#FFF6EA",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icona-piena-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icona-piena-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

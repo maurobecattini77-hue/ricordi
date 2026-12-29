@@ -1,0 +1,533 @@
+'use strict';
+/* Ricordi: le foto della cartella Immagini di Dropbox, da scorrere a schermo intero.
+   Sola lettura: l'app chiede a Dropbox solo i permessi per guardare. */
+const CHIAVE = '5ucmog9oykczn6x';
+const RADICE = '/Immagini';
+const API = 'https://api.dropboxapi.com', CONTENUTI = 'https://content.dropboxapi.com', PERMESSO = 'https://www.dropbox.com/oauth2/authorize';
+const QUI = new URL('./', location.href.split(/[?#]/)[0]).href;
+const FOTO = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i, FILMATI = /\.(mp4|m4v|mov|webm|3gp)$/i, VECCHI = /\.(avi|mpe?g|wmv|mts|mkv|flv)$/i;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const ordine = new Intl.Collator('it', { numeric: true, sensitivity: 'base' });
+const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+const quante = n => n === 1 ? '1 foto' : n.toLocaleString('it-IT') + ' foto';
+const SEGNI = {
+  indietro: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  cerca: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  altro: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>',
+  cartella: '<svg class="vuota" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+  chiudi: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  via: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+  aggiorna: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>',
+  telefono: '<svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  spazio: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  stacca: '<svg viewBox="0 0 24 24"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M4 12h11M11 8l4 4-4 4"/></svg>'
+};
+
+/* ---------- memoria del telefono ---------- */
+let banco;
+function apriBanco() {
+  return banco ||= new Promise((ok, no) => {
+    const r = indexedDB.open('ricordi', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('cose');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+}
+async function leggi(k) { const d = await apriBanco(); return new Promise((ok, no) => { const r = d.transaction('cose').objectStore('cose').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function scrivi(k, v) { const d = await apriBanco(); return new Promise((ok, no) => { const t = d.transaction('cose', 'readwrite'); v === undefined ? t.objectStore('cose').delete(k) : t.objectStore('cose').put(v, k); t.oncomplete = () => ok(); t.onerror = () => no(t.error); }); }
+
+/* ---------- permesso di Dropbox ---------- */
+let permesso = null, rinnovo = null;
+const b64url = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function chiediPermesso() {
+  const prova = b64url(crypto.getRandomValues(new Uint8Array(48))), stato = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  localStorage.setItem('ricordi-prova', JSON.stringify({ prova, stato }));
+  const impronta = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prova)));
+  location.href = PERMESSO + '?' + new URLSearchParams({ client_id: CHIAVE, response_type: 'code', code_challenge: impronta, code_challenge_method: 'S256', token_access_type: 'offline', redirect_uri: QUI, state: stato, locale: 'it' });
+}
+async function gettone(corpo) {
+  let r;
+  try { r = await fetch(API + '/oauth2/token', { method: 'POST', body: new URLSearchParams({ client_id: CHIAVE, ...corpo }) }); }
+  catch { throw { rete: true }; }
+  if (!r.ok) throw r.status < 500 ? { scaduto: true, testo: await r.text() } : { rete: true };
+  const d = await r.json();
+  permesso = { a: d.access_token, fino: Date.now() + (d.expires_in - 120) * 1000, r: d.refresh_token || permesso.r };
+  await scrivi('permesso', permesso);
+}
+async function valido(forza) {
+  if (!permesso) throw { scaduto: true };
+  if (forza || Date.now() > permesso.fino) await (rinnovo ||= gettone({ grant_type: 'refresh_token', refresh_token: permesso.r }).finally(() => rinnovo = null));
+  return permesso.a;
+}
+async function chiama(url, { arg, corpo, segnale } = {}) {
+  for (let giro = 0, rifatto = false; ; giro++) {
+    const h = { Authorization: 'Bearer ' + await valido() };
+    if (arg) h['Dropbox-API-Arg'] = JSON.stringify(arg);
+    if (corpo !== undefined) h['Content-Type'] = 'application/json';
+    let r;
+    try { r = await fetch(url, { method: 'POST', headers: h, body: corpo === undefined ? undefined : JSON.stringify(corpo), signal: segnale }); }
+    catch (e) { if (e.name === 'AbortError') throw e; if (giro < 2 && navigator.onLine) { await pausa(500 * (giro + 1)); continue; } throw { rete: true }; }
+    if (r.ok) return r;
+    if (r.status === 401 && !rifatto) { rifatto = true; await valido(true); continue; }
+    if ((r.status === 429 || r.status >= 500) && giro < 6) { await pausa(1000 * Math.min(20, +r.headers.get('Retry-After') || giro + 1)); continue; }
+    if (r.status === 401) throw { scaduto: true };
+    throw { stato: r.status, testo: await r.text() };
+  }
+}
+
+/* ---------- indice delle cartelle ---------- */
+let cartelle = new Map(), file = new Map(), cursore = null, completo = false, leggendo = false, senzaRete = false;
+let figli = new Map(), dentro = new Map(), riassunto = new Map(), vecchi = new Map();
+const radice = RADICE.toLowerCase();
+const madre = p => p.slice(0, p.lastIndexOf('/'));
+function dataDalNome(n) {
+  const m = /(?:^|\D)((?:19|20)\d\d)[-_.]?(\d\d)[-_.]?(\d\d)(?:\D|$)/.exec(n);
+  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return 0;
+  return Date.UTC(+m[1], m[2] - 1, +m[3]);
+}
+function metti(voci) {
+  let cambi = 0;
+  for (const v of voci) {
+    const k = v.path_lower; if (!k) continue;
+    if (v['.tag'] === 'folder') { const c = cartelle.get(k); if (!c || c.n !== v.name) { cartelle.set(k, { k, n: v.name }); cambi++; } }
+    else if (v['.tag'] === 'file') {
+      const f = FILMATI.test(v.name), x = VECCHI.test(v.name); if (!f && !x && !FOTO.test(v.name)) continue;
+      const c = file.get(k); if (c && c.r === v.rev) continue;
+      file.set(k, { k, id: v.id, n: v.name, r: v.rev, t: Date.parse(v.client_modified) || 0, s: v.size, f, x }); cambi++;
+    } else if (v['.tag'] === 'deleted') {
+      if (file.delete(k)) cambi++;
+      if (cartelle.has(k)) { cartelle.delete(k); cambi++; const q = k + '/'; for (const x of cartelle.keys()) if (x.startsWith(q)) cartelle.delete(x); for (const x of file.keys()) if (x.startsWith(q)) file.delete(x); }
+    }
+  }
+  return cambi;
+}
+function riassumi() {
+  figli = new Map(); dentro = new Map(); riassunto = new Map(); vecchi = new Map();
+  for (const c of cartelle.values()) { if (c.k === radice) continue; const m = madre(c.k); (figli.get(m) || figli.set(m, []).get(m)).push(c); }
+  for (const f of file.values()) { const m = madre(f.k); if (f.x) { vecchi.set(m, (vecchi.get(m) || 0) + 1); continue; } (dentro.get(m) || dentro.set(m, []).get(m)).push(f); }
+  for (const [k, l] of dentro) {
+    let ultima = 0, prima = null;
+    for (const f of l) { const d = dataDalNome(f.n) || f.t; if (d > ultima) ultima = d; if (!f.f && (!prima || f.n < prima.n)) prima = f; }
+    for (let p = k; p.length >= radice.length; p = madre(p)) {
+      const r = riassunto.get(p) || riassunto.set(p, { n: 0, ultima: 0, cop: null }).get(p);
+      r.n += l.length; if (prima && (ultima > r.ultima || !r.cop)) r.cop = prima; if (ultima > r.ultima) r.ultima = ultima;
+      if (p === radice) break;
+    }
+  }
+}
+const fotoDi = p => { const l = dentro.get(p) || []; if (!l.ordinata) { l.sort((a, b) => ordine.compare(a.n, b.n)); l.ordinata = true; } return l; };
+const cartelleDi = p => (figli.get(p) || []).slice().sort((a, b) => ordine.compare(a.n, b.n));
+const salvaIndice = () => scrivi('indice', { cartelle: [...cartelle.values()], file: [...file.values()], cursore, completo }).catch(() => {});
+
+async function leggiDropbox() {
+  if (leggendo) return; leggendo = true; senzaRete = false; disegnaStato();
+  try {
+    if (!cursore) {
+      const r = await (await chiama(API + '/2/files/list_folder', { corpo: { path: RADICE, limit: 2000 } })).json();
+      metti(r.entries); riassumi(); disegna(true);
+    }
+    let r, giri = 0;
+    do {
+      try { r = await (await chiama(API + (cursore ? '/2/files/list_folder/continue' : '/2/files/list_folder'), { corpo: cursore ? { cursor: cursore } : { path: RADICE, recursive: true, limit: 2000 } })).json(); }
+      catch (e) { if (e.stato === 409 && cursore && /reset/.test(e.testo)) { cursore = null; completo = false; cartelle.clear(); file.clear(); continue; } throw e; }
+      const c = metti(r.entries); cursore = r.cursor; giri++;
+      if (c) { riassumi(); disegna(true); }
+      if (giri % 6 === 0 && r.has_more) await salvaIndice();
+      if (!r.has_more) { const primo = !completo; completo = true; if (c || primo) await salvaIndice(); }
+    } while (!cursore || r.has_more);
+  } catch (e) {
+    if (e.scaduto) { permesso = null; await scrivi('permesso'); leggendo = false; return benvenuto('Dropbox chiede di nuovo il permesso.'); }
+    senzaRete = !!e.rete; if (!e.rete) { console.error(e); guasto = 'Dropbox non ha risposto come doveva. Riprova fra poco con Aggiorna.'; }
+  }
+  leggendo = false; disegna(true);
+}
+/* una cartella aperta prima che la lettura sia finita si legge subito da sola */
+async function leggiCartella(p) {
+  if (completo || p === radice) return;
+  try {
+    let r = await (await chiama(API + '/2/files/list_folder', { corpo: { path: p, limit: 2000 } })).json(), c = metti(r.entries);
+    while (r.has_more) { r = await (await chiama(API + '/2/files/list_folder/continue', { corpo: { cursor: r.cursor } })).json(); c += metti(r.entries); }
+    if (c) { riassumi(); disegna(true); }
+  } catch {}
+}
+
+/* ---------- foto piccole ---------- */
+const nomeCassa = 'ricordi-piccole-1', nomeGrandi = 'ricordi-grandi-1';
+const chiaveFoto = (f, m) => QUI + '_foto/' + encodeURIComponent(f.id + '-' + f.r + (m ? '-m' : ''));
+const piccole = new Map(), attese = new Map(); let coda = [], inCorso = 0, sveglia = 0;
+const conserva = async (cassa, f, blob, m) => { try { await (await caches.open(cassa)).put(chiaveFoto(f, m), new Response(blob)); } catch {} };
+const dallaCassa = async (cassa, f, m) => { try { const r = await (await caches.open(cassa)).match(chiaveFoto(f, m)); return r ? await r.blob() : null; } catch { return null; } };
+function piccola(f, m) {
+  const k = f.id + f.r + (m ? 'm' : ''), gia = piccole.get(k);
+  if (gia) { piccole.delete(k); piccole.set(k, gia); return Promise.resolve(gia); }
+  if (attese.has(k)) return attese.get(k).p;
+  let ok; const p = new Promise(x => ok = x), a = { p, ok, f, k, m: !!m };
+  attese.set(k, a);
+  dallaCassa(nomeCassa, f, m).then(b => { if (b) return arrivata(a, b); coda.push(a); clearTimeout(sveglia); sveglia = setTimeout(spedisci, 25); });
+  return p;
+}
+function arrivata(a, blob) {
+  attese.delete(a.k);
+  if (!blob) return a.ok(null);
+  const u = URL.createObjectURL(blob); piccole.set(a.k, u);
+  if (piccole.size > 1500) { const [k, v] = piccole.entries().next().value; piccole.delete(k); URL.revokeObjectURL(v); }
+  a.ok(u);
+}
+async function spedisci() {
+  while (inCorso < 4 && coda.length) {
+    const m = coda[coda.length - 1].m, gruppo = []; for (let i = coda.length - 1; i >= 0 && gruppo.length < 25; i--) if (coda[i].m === m) gruppo.push(...coda.splice(i, 1)); inCorso++;
+    (async () => {
+      try {
+        const r = await (await chiama(CONTENUTI + '/2/files/get_thumbnail_batch', { corpo: { entries: gruppo.map(a => ({ path: a.f.id, format: 'jpeg', size: m ? 'w480h320' : 'w256h256', mode: 'fitone_bestfit' })) } })).json();
+        gruppo.forEach((a, i) => {
+          const e = r.entries[i]; if (!e || e['.tag'] !== 'success') return arrivata(a, null);
+          const s = atob(e.thumbnail), b = new Uint8Array(s.length); for (let j = 0; j < s.length; j++) b[j] = s.charCodeAt(j);
+          const blob = new Blob([b], { type: 'image/jpeg' }); arrivata(a, blob); conserva(nomeCassa, a.f, blob, m);
+        });
+      } catch { gruppo.forEach(a => arrivata(a, null)); }
+      inCorso--; spedisci();
+    })();
+  }
+}
+const vedetta = new IntersectionObserver(v => { for (const x of v) if (x.isIntersecting) { vedetta.unobserve(x.target); metteFoto(x.target); } }, { rootMargin: '700px 0px' });
+async function metteFoto(i) {
+  const f = file.get(i.dataset.f); if (!f) return;
+  const u = await piccola(f, i.dataset.m); if (u) { i.onload = () => i.classList.add('pronta'); i.src = u; }
+  if (i.dataset.m === '2') try { const b = await scaricaGrande(f); if (b && i.isConnected) { const g = URL.createObjectURL(b), n = new Image(); n.src = g; await n.decode(); i.src = g; i.classList.add('pronta'); setTimeout(() => URL.revokeObjectURL(g), 60000); } } catch {}
+}
+async function sfoltisci() {
+  for (const [n, max] of [[nomeCassa, 4000], [nomeGrandi, 120]]) try { const c = await caches.open(n), k = await c.keys(); if (k.length > max) for (const x of k.slice(0, k.length - Math.floor(max * .8))) await c.delete(x); } catch {}
+}
+
+/* ---------- foto grandi ---------- */
+const grandi = new Map(), arrivo = new Map(); let voluti = [], quandoArriva = () => {};
+function voglio(lista) {
+  voluti = lista.filter(f => f && !f.f);
+  for (const [k, a] of arrivo) if (!voluti.some(f => f.id + f.r === k)) a.abort();
+  pompa();
+}
+function pompa() {
+  for (const f of voluti) {
+    if (arrivo.size >= 3) return;
+    const k = f.id + f.r; if (grandi.has(k) || arrivo.has(k)) continue;
+    const a = new AbortController(); arrivo.set(k, a);
+    scaricaGrande(f, a.signal).then(b => {
+      grandi.set(k, b ? URL.createObjectURL(b) : ''); if (b) quandoArriva(f, grandi.get(k));
+      for (const [x, u] of grandi) { if (grandi.size <= 18) break; if (!voluti.some(v => v.id + v.r === x)) { grandi.delete(x); if (u) URL.revokeObjectURL(u); } }
+    }).catch(() => {}).finally(() => { if (arrivo.get(k) === a) arrivo.delete(k); if (!a.signal.aborted) setTimeout(pompa, grandi.has(k) ? 0 : 1500); else pompa(); });
+  }
+}
+async function scaricaGrande(f, segnale) {
+  const c = await dallaCassa(nomeGrandi, f); if (c) return c;
+  let b;
+  try { b = await (await chiama(CONTENUTI + '/2/files/get_thumbnail_v2', { arg: { resource: { '.tag': 'path', path: f.id }, format: 'jpeg', size: 'w2048h1536', mode: 'fitone_bestfit' }, segnale })).blob(); }
+  catch (e) { if (e.stato !== 409) throw e; if (!/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.n)) return null; b = await originale(f, segnale); }
+  if (segnale?.aborted) throw new DOMException('', 'AbortError');
+  conserva(nomeGrandi, f, b); return b;
+}
+const originale = async (f, segnale) => { const b = await (await chiama(CONTENUTI + '/2/files/download', { arg: { path: f.id }, segnale })).blob(); return new Blob([b], { type: /png$/i.test(f.n) ? 'image/png' : /webp$/i.test(f.n) ? 'image/webp' : /gif$/i.test(f.n) ? 'image/gif' : 'image/jpeg' }); };
+
+/* ---------- schermate ---------- */
+let guasto = '', invito = null, altezze = new Map(), firma = '';
+const giaApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const dove = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function periodo(p) {
+  const l = dentro.get(p) || []; let a = Infinity, b = 0, n = 0;
+  for (const f of l) { const d = dataDalNome(f.n); if (d) { n++; if (d < a) a = d; if (d > b) b = d; } }
+  if (!n || n < l.length * .6) return '';
+  const x = new Date(a), y = new Date(b), g = d => d.getUTCDate(), m = d => MESI[d.getUTCMonth()], z = d => d.getUTCFullYear();
+  const da = d => (g(d) === 1 || g(d) === 8 || g(d) === 11 ? { da: g(d) === 1 ? 'dal ' : "dall'", a: g(d) === 1 ? ' al ' : " all'" } : { da: 'dal ', a: ' al ' });
+  if (a === b) return `${g(x)} ${m(x)} ${z(x)}`;
+  if (z(x) !== z(y)) return `dal ${z(x)} al ${z(y)}`;
+  return da(x).da + g(x) + (m(x) === m(y) ? '' : ' ' + m(x)) + da(y).a + `${g(y)} ${m(y)} ${z(y)}`;
+}
+const img = (f, m) => f ? `<img alt="" data-f="${esc(f.k)}"${m ? ` data-m="${m}"` : ''}>` : '';
+const percorso = p => { const l = []; for (let m = madre(p); m.length > radice.length; m = madre(m)) l.unshift(cartelle.get(m)?.n || m.split('/').pop()); return l.join(', '); };
+const schedaCartella = (c, conDove) => { const r = riassunto.get(c.k), d = conDove === true && percorso(c.k); return `<button class="cartella" data-apri="${esc(c.k)}"><span class="copertina">${r?.cop ? img(r.cop, 1) : SEGNI.cartella}</span><span class="nome">${esc(c.n)}</span>${d ? `<span class="quante">in ${esc(d)}</span>` : ''}<span class="quante">${r ? quante(r.n) : vecchi.has(c.k) ? vecchi.get(c.k) + ' video' : completo ? 'Nessuna foto' : ''}</span></button>`; };
+const statoHtml = () => {
+  if (leggendo && !completo) return `<div class="lettura"><span class="rotella"></span>${riassunto.has(radice) ? 'Sto leggendo le tue cartelle: ' + quante(riassunto.get(radice)?.n || 0) + ' finora' : 'Sto leggendo le tue cartelle'}</div>`;
+  if (senzaRete) return '<div class="lettura">Non c\'è internet: vedi solo le foto già guardate da poco.</div>';
+  return guasto ? `<div class="lettura">${esc(guasto)}</div>` : '';
+};
+const disegnaStato = () => { const s = $('#stato'); if (s) s.innerHTML = statoHtml(); };
+function avvisoIcona() {
+  if (giaApp || localStorage.getItem('ricordi-icona')) return '';
+  return `<div class="avviso"><img src="icona-192.png" alt=""><p><strong>Metti l'icona</strong>Resta sul telefono, per sempre.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
+}
+function mostra(html, chiave, stessa) {
+  const y = stessa ? scrollY : altezze.get(chiave) || 0;
+  vedetta.disconnect(); $('#pagina').innerHTML = html;
+  accendi($('#pagina')); scrollTo(0, y);
+}
+function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) { const f = file.get(i.dataset.f), u = f && piccole.get(f.id + f.r + (i.dataset.m ? 'm' : '')); if (u) { i.classList.add('pronta'); i.src = u; } if (!u || i.dataset.m === '2') vedetta.observe(i); } }
+function disegna(stessa) {
+  if (!permesso) return;
+  const p = dove(); if (p === 'cerca') { if (!stessa) schermataCerca(); else disegnaTrovate(); return; }
+  const c = p && cartelle.get(p), n = riassunto.get(c ? p : radice)?.n || 0, f = [c ? p : '', n, c ? (figli.get(p) || []).length : cartelle.size, !!invito, completo].join();
+  if (stessa && f === firma) return disegnaStato(); firma = f;
+  c ? schermataCartella(c, stessa) : schermataCasa(stessa);
+}
+function schermataCasa(stessa) {
+  let g = null, u = 0;
+  for (const [k, l] of dentro) if (k !== radice && riassunto.get(k)?.cop) for (const f of l) { const d = dataDalNome(f.n) || f.t; if (d > u) { u = d; g = cartelle.get(k) || { k, n: k.split('/').pop() }; } }
+  const d = g && periodo(g.k), inn = g && percorso(g.k);
+  const grandeHtml = g ? `<button class="grande" data-apri="${esc(g.k)}">${img(riassunto.get(g.k).cop, 2)}<span class="fascia"><span class="quante">Le ultime foto${inn ? ', in ' + esc(inn) : ''}</span><span class="nome-grande">${esc(g.n)}</span><span class="quante">${quante(dentro.get(g.k).length)}${d ? ', ' + d : ''}</span></span></button>` : '';
+  const tutte = cartelleDi(radice), sciolte = fotoDi(radice);
+  mostra(`<div class="schermata"><div class="testata"><img src="icona-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grandeHtml}${tutte.length ? `<h2>Tutte le cartelle</h2><div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
+}
+const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}">${SEGNI.via}</button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
+function schermataCartella(c, stessa) {
+  const sotto = cartelleDi(c.k), l = fotoDi(c.k), d = periodo(c.k), n = riassunto.get(c.k)?.n || 0, dv = percorso(c.k), v = vecchi.get(c.k) || 0;
+  mostra(`<div class="schermata"><div class="testata dentro"><button class="tondo" data-fai="indietro" aria-label="Indietro">${SEGNI.indietro}</button><h1>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? quante(n) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${v ? `<div class="vuoto">${v === 1 ? 'Qui c\'è anche un video in un formato vecchio' : `Qui ci sono anche ${v} video in un formato vecchio`}, che il telefono non apre.</div>` : ''}${!n && !v && !sotto.length && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
+}
+let ricerca = '', trovate = [], cercato = '', attesaCerca = 0;
+const piano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* cartelle per nome (anche quello della cartella madre); foto per data o per nome del file */
+function trova() {
+  const parole = piano(ricerca).split(/[\s,]+/).filter(p => p && !/^(di|del|della|a|al|in|il|la|le|foto|anno|mese)$/.test(p));
+  if (!parole.length) return { cart: [], foto: [], parole };
+  const cart = [];
+  for (const c of cartelle.values()) {
+    if (c.k === radice) continue; c.p ||= piano(c.n); const via = piano(c.k.slice(radice.length));
+    if (parole.every(p => via.includes(p)) && parole.some(p => c.p.includes(p))) cart.push([parole.every(p => c.p.includes(p)) ? 1 : 0, riassunto.get(c.k)?.ultima || 0, c]);
+  }
+  cart.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const chiavi = parole.map(p => ({ p, giorno: /^\d{1,2}$/.test(p) ? +p : 0, anno: /^(19|20)\d\d$/.test(p) ? +p : 0, mese: p.length > 2 && /^[a-z]+$/.test(p) ? MESI.findIndex(m => m.startsWith(p)) : -1 }));
+  const foto = [], conData = chiavi.some(c => c.anno || c.mese >= 0);
+  for (const [k, l] of dentro) {
+    const via = piano(k.slice(radice.length));
+    for (const f of l) {
+      const d = dataDalNome(f.n), g = d && new Date(d); let suo = false, si = true;
+      for (const c of chiavi) {
+        if (g && (c.anno && g.getUTCFullYear() === c.anno || c.mese >= 0 && g.getUTCMonth() === c.mese || c.giorno && conData && g.getUTCDate() === c.giorno)) suo = true;
+        else if (!c.giorno && !c.anno && c.p.length > 2 && f.k.slice(k.length).includes(c.p)) suo = true;
+        else if (!(c.p.length > 1 && !c.giorno && via.includes(c.p))) { si = false; break; }
+      }
+      if (si && suo) foto.push([d || f.t, f]);
+    }
+  }
+  foto.sort((a, b) => a[0] - b[0] || ordine.compare(a[1].n, b[1].n));
+  return { cart: cart.map(x => x[2]), foto: foto.map(x => x[1]), parole };
+}
+function trovateHtml() {
+  const { cart, foto, parole } = trova(), MAX = 900; trovate = foto.slice(-MAX);
+  if (!parole.length) return '<div class="vuoto">Scrivi il nome di una cartella<br>oppure una data, per esempio agosto 2019.</div>';
+  if (!cart.length && !foto.length) return `<div class="vuoto">${completo ? 'Non ho trovato niente.' : 'Per ora niente: sto ancora leggendo le cartelle.'}</div>`;
+  return (cart.length ? `<h2>${cart.length === 1 ? '1 cartella' : cart.length + ' cartelle'}</h2><div class="griglia-cartelle">${cart.slice(0, 80).map(c => schedaCartella(c, true)).join('')}</div>` : '') + (foto.length ? `<h2>${quante(foto.length)}${foto.length > MAX ? ', ti mostro le ultime ' + MAX : ''}</h2>${grigliaFoto(trovate)}` : '');
+}
+function schermataCerca() {
+  cercato = ricerca + cartelle.size + '-' + file.size;
+  mostra(`<div class="schermata"><div class="testata"><button class="tondo" data-fai="indietro" aria-label="Indietro">${SEGNI.indietro}</button><label class="cerca">${SEGNI.cerca}<input id="campo" type="search" enterkeyhint="search" autocomplete="off" placeholder="Cogne, agosto 2019" value="${esc(ricerca)}"></label></div><div id="trovate">${trovateHtml()}</div></div>`, 'cerca');
+  const c = $('#campo'); c.oninput = () => { ricerca = c.value; clearTimeout(attesaCerca); attesaCerca = setTimeout(disegnaTrovate, 160); };
+  c.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(attesaCerca); disegnaTrovate(); c.blur(); } };
+  if (!ricerca) c.focus();
+}
+function disegnaTrovate() {
+  const t = $('#trovate'), f = ricerca + cartelle.size + '-' + file.size; if (!t || aperto || f === cercato) return; cercato = f;
+  t.innerHTML = trovateHtml(); accendi(t);
+}
+function vai(p) { altezze.set(dove(), scrollY); if (p !== 'cerca') altezze.delete(p); history.pushState({ dentro: true }, '', p ? '#' + encodeURIComponent(p) : QUI); firma = ''; disegna(); if (p && p !== 'cerca') leggiCartella(p); }
+const indietro = () => history.state?.dentro ? history.back() : (history.replaceState(null, '', QUI), firma = '', disegna());
+
+function benvenuto(nota) {
+  $('#pagina').innerHTML = `<div class="benvenuto"><img src="icona-512.png" alt=""><h1>Ricordi</h1><p>Le tue foto di Dropbox, una dopo l'altra, a schermo intero.</p>${nota ? `<p class="piccolo">${esc(nota)}</p>` : ''}<button class="pieno" data-fai="collega">Collega Dropbox</button><p class="piccolo">Ricordi le guarda soltanto: non può cancellarle né spostarle.</p></div>`;
+}
+
+/* ---------- fogli dal basso ---------- */
+function foglio(html) { const v = $('#velo'); v.innerHTML = `<div class="foglio">${html}</div>`; v.hidden = false; }
+const chiudiFoglio = () => { $('#velo').hidden = true; };
+async function menu() {
+  let mega = 0; try { mega = Math.round((await navigator.storage.estimate()).usage / 1e6); } catch {}
+  foglio(`<button class="voce" data-fai="aggiorna">${SEGNI.aggiorna}<span>Aggiorna<small>Cerca foto e cartelle nuove in Dropbox</small></span></button>${giaApp ? '' : `<button class="voce" data-fai="icona">${SEGNI.telefono}<span>Metti l'icona sul telefono</span></button>`}<button class="voce" data-fai="libera">${SEGNI.spazio}<span>Libera spazio<small>Ricordi occupa ${mega} MB. In Dropbox non si tocca niente</small></span></button><button class="voce" data-fai="scollega">${SEGNI.stacca}<span>Scollega Dropbox</span></button>`);
+}
+async function mettiIcona() {
+  chiudiFoglio();
+  if (invito) { const i = invito; invito = null; i.prompt(); const r = await i.userChoice; if (r.outcome === 'accepted') { localStorage.setItem('ricordi-icona', '1'); } firma = ''; disegna(true); return; }
+  const android = /android/i.test(navigator.userAgent);
+  foglio(`<h2>Metti l'icona sul telefono</h2><ol><li>Tocca i tre puntini del browser, in alto a destra.</li><li>Scegli «Aggiungi a schermata Home» o «Installa app».</li><li>Conferma con Installa.</li></ol>${android ? '<p>Se non trovi la voce, apri prima la pagina in Chrome.</p>' : ''}<div class="fila">${android ? `<a class="chiaro" style="text-decoration:none" href="intent://${QUI.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end">Apri in Chrome</a>` : ''}<button class="pieno" data-fai="chiudi-foglio">Ho capito</button></div>`);
+}
+const AZIONI = {
+  collega: chiediPermesso, cerca: () => { ricerca = ''; vai('cerca'); }, indietro, menu, icona: mettiIcona, 'chiudi-foglio': chiudiFoglio,
+  aggiorna: () => { chiudiFoglio(); guasto = ''; leggiDropbox(); },
+  libera: async () => { chiudiFoglio(); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); firma = ''; disegna(true); },
+  scollega: () => foglio('<h2>Scollegare Dropbox?</h2><p>Ricordi non vedrà più le foto finché non la colleghi di nuovo. In Dropbox resta tutto com\'è.</p><div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button><button class="pieno" data-fai="scollega-si">Sì, scollega</button></div>'),
+  'scollega-si': async () => { chiudiFoglio(); try { await chiama(API + '/2/auth/token/revoke'); } catch {} permesso = null; await scrivi('permesso'); await scrivi('indice'); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); location.replace(QUI); }
+};
+document.addEventListener('click', e => {
+  const v = $('#velo'); if (e.target === v) return chiudiFoglio();
+  const b = e.target.closest('[data-fai],[data-apri],[data-i]'); if (!b) return;
+  if (b.dataset.fai) return AZIONI[b.dataset.fai]();
+  if (b.dataset.apri) return vai(b.dataset.apri);
+  document.activeElement?.blur?.(); apriVisore(dove() === 'cerca' ? trovate : fotoDi(dove() || radice), +b.dataset.i);
+});
+
+/* ---------- visore a schermo intero ---------- */
+const visore = $('#visore'), nastro = $('#nastro'), SPAZIO = 28;
+let lista = [], ora = 0, verso = 1, quadri = new Map(), aperto = false, mioPieno = false, uscita = Promise.resolve(), veglia = null;
+let L = innerWidth, A = innerHeight;
+const pos = (q, dx, dy = 0) => { q.el.style.transform = `translate3d(${(q.i - ora) * (L + SPAZIO) + dx}px,${q.i === ora ? dy : 0}px,0)`; };
+function quadro(i) {
+  let q = quadri.get(i); if (q) return q;
+  const f = lista[i], el = document.createElement('div'); el.className = 'quadro';
+  q = { i, f, el, z: 1, x: 0, y: 0 };
+  if (f.f) el.innerHTML = `<button class="avvia" aria-label="Guarda il video">${SEGNI.via}</button><div class="scritta">Video</div>`;
+  else {
+    el.innerHTML = '<div class="tela"><img class="sfocata" alt=""><img class="nitida" alt=""></div><span class="rotella" hidden></span>';
+    q.tela = el.firstChild; q.sf = q.tela.children[0]; q.ni = q.tela.children[1]; q.ro = el.lastChild;
+    const g = grandi.get(f.id + f.r);
+    if (g) nitida(q, g); else { piccola(f).then(u => { if (u && !q.ok) q.sf.src = u; }); setTimeout(() => { if (!q.ok) q.ro.hidden = false; }, 900); }
+  }
+  nastro.append(el); quadri.set(i, q); return q;
+}
+function nitida(q, u) {
+  const prova = new Image(); prova.src = u;
+  prova.decode().then(() => { q.ok = true; q.nw = prova.naturalWidth; q.nh = prova.naturalHeight; q.ni.src = u; q.ni.classList.add('pronta'); q.ro.hidden = true; }).catch(() => {});
+}
+quandoArriva = (f, u) => { for (const q of quadri.values()) if (q.f === f && !q.ok) nitida(q, u); };
+function sistema(dx = 0, morbido = 0) {
+  for (let i = ora - 1; i <= ora + 1; i++) if (i >= 0 && i < lista.length) quadro(i);
+  for (const [i, q] of quadri) {
+    if (Math.abs(i - ora) > 2) { q.el.remove(); quadri.delete(i); continue; }
+    q.el.style.transition = morbido ? `transform ${morbido}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pos(q, dx);
+    if (i !== ora) { if (q.z !== 1) { q.z = 1; q.x = q.y = 0; q.tela.style.transition = 'none'; q.tela.style.transform = ''; } if (q.video) { q.video.remove(); q.video = null; q.el.querySelector('.avvia').hidden = false; } }
+  }
+  $('#conto').textContent = (ora + 1).toLocaleString('it-IT') + ' di ' + lista.length.toLocaleString('it-IT');
+}
+const prossime = () => voglio([0, verso, 2 * verso, -verso, 3 * verso, 4 * verso].map(d => lista[ora + d]));
+function apriVisore(l, i) {
+  lista = l; ora = i; verso = 1; aperto = true; L = innerWidth; A = innerHeight; nastro.innerHTML = ''; quadri.clear();
+  $('#sopra').classList.remove('vedi'); visore.hidden = false; visore.style.background = ''; document.body.style.overflow = 'hidden';
+  history.pushState({ dentro: true, visore: true }, '', location.href);
+  if (!giaApp && document.documentElement.requestFullscreen) uscita.then(() => aperto && document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => mioPieno = aperto)).catch(() => {});
+  sistema(); prossime(); resta();
+}
+const resta = async () => { try { veglia = await navigator.wakeLock.request('screen'); } catch {} };
+function spegniVisore() {
+  if (!aperto) return; aperto = false; visore.hidden = true; nastro.innerHTML = ''; quadri.clear(); voglio([]); document.body.style.overflow = '';
+  veglia?.release().catch(() => {}); veglia = null;
+  mioPieno = false; if (document.fullscreenElement) uscita = document.exitFullscreen().catch(() => {});
+  const b = document.querySelector(`#pagina [data-i="${ora}"]`); if (b) { const r = b.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight) b.scrollIntoView({ block: 'center' }); }
+}
+const chiudiVisore = () => { if (aperto) history.back(); };
+function gira(d) { const n = ora + d; if (n < 0 || n >= lista.length) return sistema(0, 200); verso = d; ora = n; sistema(0, 230); $('#sopra').classList.remove('vedi'); prossime(); }
+
+/* misure della foto dentro lo schermo, per ingrandirla senza farla scappare */
+function limiti(q) {
+  const nw = q.nw || q.sf?.naturalWidth || L, nh = q.nh || q.sf?.naturalHeight || A, k = Math.min(L / nw, A / nh), w = nw * k, h = nh * k, ox = (L - w) / 2, oy = (A - h) / 2;
+  const asse = (o, d, S, v) => d * q.z <= S ? (S - d * q.z) / 2 - o * q.z : Math.min(-o * q.z, Math.max(S - (o + d) * q.z, v));
+  return { w, h, x: asse(ox, w, L, q.x), y: asse(oy, h, A, q.y) };
+}
+function ingrandisci(q, z, cx, cy, morbido) {
+  if (!q.tela) return; z = Math.max(1, Math.min(6, z));
+  q.x = cx - (cx - q.x) * z / q.z; q.y = cy - (cy - q.y) * z / q.z; q.z = z;
+  if (z === 1) q.x = q.y = 0; else { const l = limiti(q); q.x = l.x; q.y = l.y; }
+  q.tela.style.transition = morbido ? 'transform .22s ease-out' : 'none'; q.tela.style.transform = z === 1 ? '' : `translate(${q.x}px,${q.y}px) scale(${z})`;
+  if (z > 1.8 && !q.intera && q.ok) { q.intera = true; originale(q.f).then(b => { if (quadri.get(q.i) !== q) return; const u = URL.createObjectURL(b), p = new Image(); p.src = u; p.decode().then(() => { q.ni.src = u; }).catch(() => {}); setTimeout(() => URL.revokeObjectURL(u), 60000); }).catch(() => { q.intera = false; }); }
+}
+async function guardaVideo(q) {
+  const b = q.el.querySelector('.avvia'), s = q.el.querySelector('.scritta'); b.hidden = true; s.textContent = 'Un attimo';
+  try {
+    const { link } = await (await chiama(API + '/2/files/get_temporary_link', { corpo: { path: q.f.id } })).json();
+    if (quadri.get(q.i) !== q || q.i !== ora) { b.hidden = false; s.textContent = 'Video'; return; }
+    const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.autoplay = true; v.src = link; v.controlsList = 'nodownload nofullscreen';
+    v.onerror = () => { v.remove(); q.video = null; s.textContent = 'Questo video il telefono non riesce ad aprirlo'; };
+    q.video = v; q.el.append(v); s.textContent = 'Video';
+  } catch { b.hidden = false; s.textContent = 'Il video non è arrivato, riprova'; }
+}
+
+/* dita */
+const dita = new Map(); let g = null, ultimoTocco = 0, attesaTocco = 0, ultimoPunto = null;
+const xDi = q => new DOMMatrixReadOnly(getComputedStyle(q.el).transform).m41;
+visore.addEventListener('pointerdown', e => {
+  if (e.target.closest('#sopra.vedi button')) return;
+  const q = quadri.get(ora); if (!q) return;
+  if (q.video && e.clientY > A - 110) return;
+  dita.set(e.pointerId, e); try { visore.setPointerCapture(e.pointerId); } catch {}
+  if (dita.size === 1) {
+    const dx0 = xDi(q); sistema(dx0);
+    g = { tipo: '', x: e.clientX, y: e.clientY, t: performance.now(), dx0, dx: dx0, dy: 0, qx: q.x, qy: q.y, tracce: [[performance.now(), e.clientX, e.clientY]], bersaglio: e.target };
+  } else if (dita.size === 2 && q.tela) {
+    const [a, b] = [...dita.values()]; if (g && g.tipo === 'scorri') sistema(0);
+    g = { tipo: 'pizzico', d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, z: q.z, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };
+  }
+});
+visore.addEventListener('pointermove', e => {
+  if (!dita.has(e.pointerId) || !g) return; dita.set(e.pointerId, e); const q = quadri.get(ora); if (!q) return;
+  if (g.tipo === 'pizzico') {
+    if (dita.size < 2) return; const [a, b] = [...dita.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    q.x += mx - g.mx; q.y += my - g.my; g.mx = mx; g.my = my; ingrandisci(q, g.z * d / g.d, mx, my); return;
+  }
+  const dx = e.clientX - g.x, dy = e.clientY - g.y; g.tracce.push([performance.now(), e.clientX, e.clientY]); if (g.tracce.length > 6) g.tracce.shift();
+  if (!g.tipo) {
+    if (Math.hypot(dx, dy) < 9) return;
+    if (q.z > 1) { const l = limiti({ ...q, x: q.x + Math.sign(dx) * 4 }); g.tipo = Math.abs(dx) > Math.abs(dy) * 1.6 && Math.abs(l.x - q.x) < 1 ? 'scorri' : 'sposta'; }
+    else g.tipo = Math.abs(dx) >= Math.abs(dy) * .8 ? 'scorri' : dy > 0 ? 'giu' : 'niente';
+  }
+  if (g.tipo === 'scorri') { let v = g.dx0 + dx; if ((ora === 0 && v > 0) || (ora === lista.length - 1 && v < 0)) v *= .3; g.dx = v; for (const x of quadri.values()) pos(x, v); }
+  else if (g.tipo === 'giu') { g.dy = Math.max(0, dy); pos(q, 0, g.dy); visore.style.background = `rgba(0,0,0,${1 - Math.min(.7, g.dy / A)})`; }
+  else if (g.tipo === 'sposta') { q.x = g.qx + dx; q.y = g.qy + dy; const l = limiti(q); q.x = l.x; q.y = l.y; q.tela.style.transition = 'none'; q.tela.style.transform = `translate(${q.x}px,${q.y}px) scale(${q.z})`; }
+});
+function alza(e) {
+  if (!dita.delete(e.pointerId) || !g) return; const q = quadri.get(ora), t = g;
+  if (t.tipo === 'pizzico') { if (dita.size === 1 && q) { const p = [...dita.values()][0]; if (q.z < 1.05) ingrandisci(q, 1, 0, 0, true); g = { tipo: q.z > 1 ? 'sposta' : 'niente', x: p.clientX, y: p.clientY, t: 0, dx0: 0, dx: 0, dy: 0, qx: q.x, qy: q.y, tracce: [] }; } else g = null; return; }
+  if (dita.size) return; g = null; if (!q) return;
+  const [t0, x0, y0] = t.tracce[0] || [0, 0, 0], dt = Math.max(1, performance.now() - t0), vx = (e.clientX - x0) / dt, vy = (e.clientY - y0) / dt;
+  if (t.tipo === 'scorri') {
+    /* conta il gesto del dito, non dove si trova la foto: cosi' anche a raffica ogni strisciata vale una foto */
+    if (e.type === 'pointercancel') return sistema(0, 200);
+    if (Math.abs(vx) > .28 && Math.abs(e.clientX - t.x) > 12) return gira(vx < 0 ? 1 : -1);
+    return t.dx < -L * .28 ? gira(1) : t.dx > L * .28 ? gira(-1) : sistema(0, 220);
+  }
+  if (t.tipo === 'giu') { if (t.dy > A * .18 || vy > .6 && t.dy > 30) return chiudiVisore(); visore.style.background = ''; return sistema(0, 200); }
+  if (t.tipo) return;
+  sistema(0, Math.abs(t.dx0) > 1 ? 160 : 0);
+  if (e.type === 'pointercancel' || performance.now() - t.t > 450) return;
+  if (t.bersaglio.closest?.('.avvia')) return guardaVideo(q);
+  if (q.video) return;
+  const adesso = performance.now();
+  if (adesso - ultimoTocco < 300 && ultimoPunto && Math.hypot(e.clientX - ultimoPunto[0], e.clientY - ultimoPunto[1]) < 50 && q.tela) {
+    clearTimeout(attesaTocco); ultimoTocco = 0;
+    if (q.z > 1) return ingrandisci(q, 1, 0, 0, true);
+    const l = limiti(q), pieno = Math.max(L / l.w, A / l.h); return ingrandisci(q, pieno > 1.25 && pieno < 3 ? pieno : 2.2, e.clientX, e.clientY, true);
+  }
+  ultimoTocco = adesso; ultimoPunto = [e.clientX, e.clientY];
+  attesaTocco = setTimeout(() => $('#sopra').classList.toggle('vedi'), 300);
+}
+visore.addEventListener('pointerup', alza); visore.addEventListener('pointercancel', alza);
+visore.addEventListener('contextmenu', e => e.preventDefault());
+/* senza questo, dopo una strisciata veloce Chrome crede che la pagina scorra ancora e si mangia il tocco seguente */
+for (const n of ['touchstart', 'touchmove']) visore.addEventListener(n, e => { if (e.cancelable && !e.target.closest('#sopra.vedi button, video')) e.preventDefault(); }, { passive: false });
+$('#chiudi').addEventListener('click', chiudiVisore);
+addEventListener('keydown', e => { if (!aperto) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
+addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && aperto && mioPieno) { mioPieno = false; chiudiVisore(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (aperto) resta(); if (permesso && Date.now() - ultimaLettura > 3e5) { ultimaLettura = Date.now(); leggiDropbox(); } });
+addEventListener('popstate', () => { if (!$('#velo').hidden) chiudiFoglio(); if (aperto) return spegniVisore(); firma = ''; disegna(); });
+addEventListener('online', () => { if (permesso && senzaRete) leggiDropbox(); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; });
+addEventListener('appinstalled', () => { localStorage.setItem('ricordi-icona', '1'); firma = ''; if (!aperto) disegna(true); });
+
+/* ---------- avvio ---------- */
+let ultimaLettura = Date.now();
+(async () => {
+  history.scrollRestoration = 'manual';
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const q = new URLSearchParams(location.search); let nota = '';
+  if (q.has('code') || q.has('error')) {
+    let p = null; try { p = JSON.parse(localStorage.getItem('ricordi-prova')); } catch {}
+    localStorage.removeItem('ricordi-prova'); history.replaceState(null, '', QUI);
+    if (q.has('code') && p && q.get('state') === p.stato) {
+      $('#pagina').innerHTML = '<div class="benvenuto"><img src="icona-512.png" alt=""><div class="lettura"><span class="rotella"></span>Mi collego a Dropbox</div></div>';
+      try { await gettone({ grant_type: 'authorization_code', code: q.get('code'), code_verifier: p.prova, redirect_uri: QUI }); navigator.storage?.persist?.(); }
+      catch (e) { nota = e.rete ? 'Internet non ha risposto: riprova.' : 'Il collegamento non è riuscito: riprova.'; }
+    } else nota = q.has('error') ? 'Senza il permesso Ricordi non può vedere le foto.' : 'Il collegamento non è riuscito: riprova.';
+  }
+  permesso ||= await leggi('permesso').catch(() => null) || null;
+  if (!permesso) { if (location.hash) history.replaceState(null, '', QUI); return benvenuto(nota); }
+  const i = await leggi('indice').catch(() => null);
+  if (i) { cartelle = new Map(i.cartelle.map(c => [c.k, c])); file = new Map(i.file.map(f => [f.k, f])); cursore = i.cursore; completo = i.completo; riassumi(); }
+  if (dove() && dove() !== 'cerca' && !cartelle.has(dove())) history.replaceState(null, '', QUI);
+  disegna(); leggiDropbox(); setTimeout(sfoltisci, 8000);
+})();
