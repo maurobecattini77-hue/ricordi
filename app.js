@@ -270,8 +270,14 @@ function disegna(stessa) {
   c ? schermataCartella(c, stessa) : schermataCasa(stessa);
 }
 function schermataCasa(stessa) {
-  let g = null, u = 0;
-  for (const [k, l] of dentro) if (k !== radice && riassunto.get(k)?.cop) for (const f of l) { const d = dataDalNome(f.n) || f.t; if (d > u) { u = d; g = cartelle.get(k) || { k, n: k.split('/').pop() }; } }
+  /* le ultime scattate: contano le date scritte nei nomi delle foto; la data del file inganna (illustrazioni, copie) */
+  let g = null, u = 0, scatti = false;
+  for (const [k, l] of dentro) {
+    if (k === radice || !riassunto.get(k)?.cop) continue;
+    let ult = 0, tot = 0, mod = 0; for (const f of l) { const d = dataDalNome(f.n); if (d) { tot++; if (d > ult) ult = d; } if (f.t > mod) mod = f.t; }
+    const vere = tot >= l.length * .6 || tot >= 5; if (scatti && !vere) continue;
+    const v = vere ? ult : mod; if (vere && !scatti || v > u) { u = v; scatti = vere; g = cartelle.get(k) || { k, n: k.split('/').pop() }; }
+  }
   const d = g && periodo(g.k), inn = g && percorso(g.k);
   const grandeHtml = g ? `<button class="grande" data-apri="${esc(g.k)}">${img(riassunto.get(g.k).cop, 2)}<span class="fascia"><span class="quante">Le ultime foto${inn ? ', in ' + esc(inn) : ''}</span><span class="nome-grande">${esc(g.n)}</span><span class="quante">${quante(dentro.get(g.k).length)}${d ? ', ' + d : ''}</span></span></button>` : '';
   const tutte = cartelleDi(radice), sciolte = fotoDi(radice);
