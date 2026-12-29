@@ -62,7 +62,7 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .benvenuto .pieno{font-size:18px;padding:15px 34px;border-radius:30px;margin-top:10px}
 .benvenuto .piccolo{font-size:14px;color:var(--piano)}
 #velo{position:fixed;inset:0;background:rgba(40,24,54,.5);z-index:30;display:grid;place-items:end center;padding:16px 16px calc(16px + var(--giu))}
-.foglio{background:var(--scheda);border-radius:26px;padding:22px;width:100%;max-width:440px}
+.foglio{background:var(--scheda);border-radius:26px;padding:22px;width:100%;max-width:440px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto}
 .foglio h2{margin:0 0 8px;font-size:23px}
 .foglio p{color:#5F4E74;margin-bottom:14px}
 .foglio .voce{display:flex;gap:14px;align-items:center;width:100%;padding:14px 4px;font-size:17px;border-bottom:1px solid var(--filo)}
@@ -86,3 +86,10 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 #sopra{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:12px;color:#fff;padding:calc(var(--su) + 10px) calc(var(--dx) + 18px) 34px calc(var(--sx) + 10px);background:linear-gradient(rgba(0,0,0,.6),transparent);opacity:0;pointer-events:none;transition:opacity .18s}
 #sopra.vedi{opacity:1;pointer-events:auto}
 #conto{font-size:16px}
+.foglio .voce:active{background:#F6EFFA}
+.voce .copertina{width:84px;flex:none;border-radius:12px}
+.foglio.scelta p{margin-bottom:6px}
+@media (orientation:landscape) and (max-height:500px){.foglio.scelta{max-width:600px;padding:16px 22px 12px}.scelta .voce{padding:9px 4px}.scelta .voce .copertina{width:72px}}
+.voce>span:last-child{min-width:0;overflow-wrap:anywhere}
+#detto{position:fixed;left:50%;bottom:calc(var(--giu) + 26px);transform:translateX(-50%);z-index:40;background:var(--scheda);color:var(--testo);border-radius:24px;padding:13px 22px;width:max-content;max-width:calc(100vw - 32px);text-align:center;text-wrap:balance;box-shadow:0 4px 20px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
+#detto.vedi{opacity:1}

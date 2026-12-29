@@ -77,7 +77,7 @@ async function chiama(url, { arg, corpo, segnale } = {}) {
 }
 
 /* ---------- indice delle cartelle ---------- */
-let cartelle = new Map(), file = new Map(), cursore = null, completo = false, leggendo = false, senzaRete = false;
+let tolte = 0, cartelle = new Map(), file = new Map(), cursore = null, completo = false, leggendo = false, senzaRete = false;
 let figli = new Map(), dentro = new Map(), riassunto = new Map(), vecchi = new Map();
 const radice = RADICE.toLowerCase();
 const madre = p => p.slice(0, p.lastIndexOf('/'));
@@ -96,16 +96,33 @@ function metti(voci) {
       const c = file.get(k); if (c && c.r === v.rev) continue;
       file.set(k, { k, id: v.id, n: v.name, r: v.rev, t: Date.parse(v.client_modified) || 0, s: v.size, f, x }); cambi++;
     } else if (v['.tag'] === 'deleted') {
-      if (file.delete(k)) cambi++;
-      if (cartelle.has(k)) { cartelle.delete(k); cambi++; const q = k + '/'; for (const x of cartelle.keys()) if (x.startsWith(q)) cartelle.delete(x); for (const x of file.keys()) if (x.startsWith(q)) file.delete(x); }
+      if (file.delete(k)) { cambi++; tolte++; }
+      if (cartelle.has(k)) { tolte++; cartelle.delete(k); cambi++; const q = k + '/'; for (const x of cartelle.keys()) if (x.startsWith(q)) cartelle.delete(x); for (const x of file.keys()) if (x.startsWith(q)) file.delete(x); }
     }
   }
   return cambi;
 }
+/* le copertine scelte da lui: cartella -> foto (il suo numero in Dropbox) e quanti piani piu' su sta la cartella */
+let scelte = new Map();
+const salvaScelte = () => scrivi('copertine', [...scelte]);
+function mettiScelte(trovate) {
+  for (const [k, s] of [...scelte]) {
+    const f = trovate.get(s.id); if (!f) continue;
+    let q = k;
+    if (!f.k.startsWith(k + '/')) { /* foto spostata, o cartella che in Dropbox ha cambiato nome: allora la scelta la segue */
+      if (!completo || cartelle.has(k)) continue;
+      q = f.k; for (let i = 0; i < s.su; i++) q = madre(q);
+      if (q.length <= radice.length || scelte.has(q) || !cartelle.has(q)) continue;
+      scelte.delete(k); scelte.set(q, s); salvaScelte().catch(() => {});
+    }
+    const r = riassunto.get(q); if (r) r.cop = f;
+  }
+}
 function riassumi() {
+  const cercate = new Set([...scelte.values()].map(s => s.id)), trovate = new Map();
   figli = new Map(); dentro = new Map(); riassunto = new Map(); vecchi = new Map();
   for (const c of cartelle.values()) { if (c.k === radice) continue; const m = madre(c.k); (figli.get(m) || figli.set(m, []).get(m)).push(c); }
-  for (const f of file.values()) { const m = madre(f.k); if (f.x) { vecchi.set(m, (vecchi.get(m) || 0) + 1); continue; } (dentro.get(m) || dentro.set(m, []).get(m)).push(f); }
+  for (const f of file.values()) { if (cercate.has(f.id)) trovate.set(f.id, f); const m = madre(f.k); if (f.x) { vecchi.set(m, (vecchi.get(m) || 0) + 1); continue; } (dentro.get(m) || dentro.set(m, []).get(m)).push(f); }
   for (const [k, l] of dentro) {
     let ultima = 0, prima = null;
     for (const f of l) { const d = dataDalNome(f.n) || f.t; if (d > ultima) ultima = d; if (!f.f && (!prima || f.n < prima.n)) prima = f; }
@@ -115,6 +132,7 @@ function riassumi() {
       if (p === radice) break;
     }
   }
+  mettiScelte(trovate);
 }
 const fotoDi = p => { const l = dentro.get(p) || []; if (!l.ordinata) { l.sort((a, b) => ordine.compare(a.n, b.n)); l.ordinata = true; } return l; };
 const cartelleDi = p => (figli.get(p) || []).slice().sort((a, b) => ordine.compare(a.n, b.n));
@@ -265,7 +283,7 @@ function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) {
 function disegna(stessa) {
   if (!permesso) return;
   const p = dove(); if (p === 'cerca') { if (!stessa) schermataCerca(); else disegnaTrovate(); return; }
-  const c = p && cartelle.get(p), n = riassunto.get(c ? p : radice)?.n || 0, f = [c ? p : '', n, c ? (figli.get(p) || []).length : cartelle.size, !!invito, completo].join();
+  const c = p && cartelle.get(p), n = riassunto.get(c ? p : radice)?.n || 0, f = [c ? p : '', n, c ? (figli.get(p) || []).length : cartelle.size, !!invito, completo, tolte].join();
   if (stessa && f === firma) return disegnaStato(); firma = f;
   c ? schermataCartella(c, stessa) : schermataCasa(stessa);
 }
@@ -342,8 +360,31 @@ function benvenuto(nota) {
 }
 
 /* ---------- fogli dal basso ---------- */
+let foglioSopra = false, attesaDetto = 0;
 function foglio(html) { const v = $('#velo'); v.innerHTML = `<div class="foglio">${html}</div>`; v.hidden = false; }
-const chiudiFoglio = () => { $('#velo').hidden = true; };
+const chiudiFoglio = () => { const v = $('#velo'), c = v.hidden; v.hidden = true; if (foglioSopra && !c) history.back(); };
+function detto(testo) {
+  let d = $('#detto'); if (!d) { d = document.createElement('div'); d.id = 'detto'; d.setAttribute('role', 'status'); document.body.append(d); }
+  d.textContent = testo; d.classList.add('vedi'); clearTimeout(attesaDetto); attesaDetto = setTimeout(() => d.classList.remove('vedi'), 2600);
+}
+/* la foto aperta diventa la copertina della sua cartella, o di una delle cartelle piu' grandi che la contengono */
+const cartelleSopra = f => { const l = []; for (let m = madre(f.k); m.length > radice.length; m = madre(m)) l.push(m); return l; };
+const nomeCartella = k => cartelle.get(k)?.n || k.split('/').pop();
+function scegliCopertina() {
+  const f = lista[ora], l = aperto && f && !f.f ? cartelleSopra(f) : []; if (!l.length) return;
+  $('#sopra').classList.remove('vedi'); navigator.vibrate?.(18);
+  foglio(`<h2>Usa come copertina</h2><p>Tocca la cartella e la sua copertina cambia.</p>${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
+  foglioSopra = true; history.pushState({ dentro: true, visore: true, foglio: true }, '', location.href);
+  const v = $('#velo'); v.firstChild.classList.add('scelta'); for (const i of v.querySelectorAll('img[data-f]')) metteFoto(i);
+  for (const b of v.querySelectorAll('[data-copri]')) b.onclick = () => { if (!foglioSopra) return; chiudiFoglio(); mettiCopertina(f, l[+b.dataset.copri], +b.dataset.copri + 1); };
+}
+async function mettiCopertina(f, k, su) {
+  const prima = scelte.get(k); scelte.set(k, { id: f.id, su });
+  try { await salvaScelte(); } catch { prima ? scelte.set(k, prima) : scelte.delete(k); return detto('Non sono riuscito a salvarla: riprova'); }
+  const r = riassunto.get(k); if (r) r.cop = f;
+  for (const b of document.querySelectorAll('#pagina .cartella')) if (b.dataset.apri === k) { const c = b.querySelector('.copertina'); c.innerHTML = img(f, 1); accendi(c); }
+  detto(`Fatto: è la copertina di «${nomeCartella(k)}»`);
+}
 async function menu() {
   let mega = 0; try { mega = Math.round((await navigator.storage.estimate()).usage / 1e6); } catch {}
   foglio(`<button class="voce" data-fai="aggiorna">${SEGNI.aggiorna}<span>Aggiorna<small>Cerca foto e cartelle nuove in Dropbox</small></span></button>${giaApp ? '' : `<button class="voce" data-fai="icona">${SEGNI.telefono}<span>Metti l'icona sul telefono</span></button>`}<button class="voce" data-fai="libera">${SEGNI.spazio}<span>Libera spazio<small>Ricordi occupa ${mega} MB. In Dropbox non si tocca niente</small></span></button><button class="voce" data-fai="scollega">${SEGNI.stacca}<span>Scollega Dropbox</span></button>`);
@@ -416,7 +457,7 @@ function spegniVisore() {
   mioPieno = false; if (document.fullscreenElement) uscita = document.exitFullscreen().catch(() => {});
   const b = document.querySelector(`#pagina [data-i="${ora}"]`); if (b) { const r = b.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight) b.scrollIntoView({ block: 'center' }); }
 }
-const chiudiVisore = () => { if (aperto) history.back(); };
+const chiudiVisore = () => { if (!aperto) return; if (!foglioSopra) return history.back(); foglioSopra = false; $('#velo').hidden = true; history.go(-2); };
 function gira(d) { const n = ora + d; if (n < 0 || n >= lista.length) return sistema(0, 200); verso = d; ora = n; sistema(0, 230); $('#sopra').classList.remove('vedi'); prossime(); }
 
 /* misure della foto dentro lo schermo, per ingrandirla senza farla scappare */
@@ -444,7 +485,7 @@ async function guardaVideo(q) {
 }
 
 /* dita */
-const dita = new Map(); let g = null, ultimoTocco = 0, attesaTocco = 0, ultimoPunto = null;
+const dita = new Map(); let attesaPremuto = 0; let g = null, ultimoTocco = 0, attesaTocco = 0, ultimoPunto = null;
 const xDi = q => new DOMMatrixReadOnly(getComputedStyle(q.el).transform).m41;
 visore.addEventListener('pointerdown', e => {
   if (e.target.closest('#sopra.vedi button')) return;
@@ -454,6 +495,8 @@ visore.addEventListener('pointerdown', e => {
   if (dita.size === 1) {
     const dx0 = xDi(q); sistema(dx0);
     g = { tipo: '', x: e.clientX, y: e.clientY, t: performance.now(), dx0, dx: dx0, dy: 0, qx: q.x, qy: q.y, tracce: [[performance.now(), e.clientX, e.clientY]], bersaglio: e.target };
+    /* dito tenuto fermo sulla foto: si sceglie la copertina */
+    const mio = g; clearTimeout(attesaPremuto); attesaPremuto = setTimeout(() => { if (g !== mio || g.tipo || dita.size !== 1 || q.f.f || !cartelleSopra(q.f).length) return; dita.clear(); g = null; ultimoTocco = 0; clearTimeout(attesaTocco); sistema(0, Math.abs(dx0) > 1 ? 160 : 0); scegliCopertina(); }, 600);
   } else if (dita.size === 2 && q.tela) {
     const [a, b] = [...dita.values()]; if (g && g.tipo === 'scorri') sistema(0);
     g = { tipo: 'pizzico', d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, z: q.z, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };
@@ -506,11 +549,11 @@ visore.addEventListener('contextmenu', e => e.preventDefault());
 /* senza questo, dopo una strisciata veloce Chrome crede che la pagina scorra ancora e si mangia il tocco seguente */
 for (const n of ['touchstart', 'touchmove']) visore.addEventListener(n, e => { if (e.cancelable && !e.target.closest('#sopra.vedi button, video')) e.preventDefault(); }, { passive: false });
 $('#chiudi').addEventListener('click', chiudiVisore);
-addEventListener('keydown', e => { if (!aperto) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
+addEventListener('keydown', e => { if (!aperto || foglioSopra) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
 addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && aperto && mioPieno) { mioPieno = false; chiudiVisore(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (aperto) resta(); if (permesso && Date.now() - ultimaLettura > 3e5) { ultimaLettura = Date.now(); leggiDropbox(); } });
-addEventListener('popstate', () => { if (!$('#velo').hidden) chiudiFoglio(); if (aperto) return spegniVisore(); firma = ''; disegna(); });
+addEventListener('popstate', () => { if (foglioSopra) { foglioSopra = false; $('#velo').hidden = true; return; } if (!$('#velo').hidden) chiudiFoglio(); if (aperto) return spegniVisore(); firma = ''; disegna(); });
 addEventListener('online', () => { if (permesso && senzaRete) leggiDropbox(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; });
 addEventListener('appinstalled', () => { localStorage.setItem('ricordi-icona', '1'); firma = ''; if (!aperto) disegna(true); });
@@ -532,6 +575,7 @@ let ultimaLettura = Date.now();
   }
   permesso ||= await leggi('permesso').catch(() => null) || null;
   if (!permesso) { if (location.hash) history.replaceState(null, '', QUI); return benvenuto(nota); }
+  scelte = new Map(await leggi('copertine').catch(() => null) || []);
   const i = await leggi('indice').catch(() => null);
   if (i) { cartelle = new Map(i.cartelle.map(c => [c.k, c])); file = new Map(i.file.map(f => [f.k, f])); cursore = i.cursore; completo = i.completo; riassumi(); }
   if (dove() && dove() !== 'cerca' && !cartelle.has(dove())) history.replaceState(null, '', QUI);
