@@ -254,7 +254,7 @@ const statoHtml = () => {
 const disegnaStato = () => { const s = $('#stato'); if (s) s.innerHTML = statoHtml(); };
 function avvisoIcona() {
   if (giaApp || localStorage.getItem('ricordi-icona')) return '';
-  return `<div class="avviso"><img src="icona-192.png" alt=""><p><strong>Metti l'icona</strong>Resta sul telefono, per sempre.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
+  return `<div class="avviso"><img src="ricordi-192.png" alt=""><p><strong>Metti l'icona</strong>Resta sul telefono, per sempre.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
 }
 function mostra(html, chiave, stessa) {
   const y = stessa ? scrollY : altezze.get(chiave) || 0;
@@ -281,7 +281,7 @@ function schermataCasa(stessa) {
   const d = g && periodo(g.k), inn = g && percorso(g.k);
   const grandeHtml = g ? `<button class="grande" data-apri="${esc(g.k)}">${img(riassunto.get(g.k).cop, 2)}<span class="fascia"><span class="quante">Le ultime foto${inn ? ', in ' + esc(inn) : ''}</span><span class="nome-grande">${esc(g.n)}</span><span class="quante">${quante(dentro.get(g.k).length)}${d ? ', ' + d : ''}</span></span></button>` : '';
   const tutte = cartelleDi(radice), sciolte = fotoDi(radice);
-  mostra(`<div class="schermata"><div class="testata"><img src="icona-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grandeHtml}${tutte.length ? `<h2>Tutte le cartelle</h2><div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
+  mostra(`<div class="schermata"><div class="testata"><img src="ricordi-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grandeHtml}${tutte.length ? `<h2>Tutte le cartelle</h2><div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
 }
 const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}">${SEGNI.via}</button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
 function schermataCartella(c, stessa) {
@@ -338,7 +338,7 @@ function vai(p) { altezze.set(dove(), scrollY); if (p !== 'cerca') altezze.delet
 const indietro = () => history.state?.dentro ? history.back() : (history.replaceState(null, '', QUI), firma = '', disegna());
 
 function benvenuto(nota) {
-  $('#pagina').innerHTML = `<div class="benvenuto"><img src="icona-512.png" alt=""><h1>Ricordi</h1><p>Le tue foto di Dropbox, una dopo l'altra, a schermo intero.</p>${nota ? `<p class="piccolo">${esc(nota)}</p>` : ''}<button class="pieno" data-fai="collega">Collega Dropbox</button><p class="piccolo">Ricordi le guarda soltanto: non può cancellarle né spostarle.</p></div>`;
+  $('#pagina').innerHTML = `<div class="benvenuto"><img src="ricordi-512.png" alt=""><h1>Ricordi</h1><p>Le tue foto di Dropbox, una dopo l'altra, a schermo intero.</p>${nota ? `<p class="piccolo">${esc(nota)}</p>` : ''}<button class="pieno" data-fai="collega">Collega Dropbox</button><p class="piccolo">Ricordi le guarda soltanto: non può cancellarle né spostarle.</p></div>`;
 }
 
 /* ---------- fogli dal basso ---------- */
@@ -525,7 +525,7 @@ let ultimaLettura = Date.now();
     let p = null; try { p = JSON.parse(localStorage.getItem('ricordi-prova')); } catch {}
     localStorage.removeItem('ricordi-prova'); history.replaceState(null, '', QUI);
     if (q.has('code') && p && q.get('state') === p.stato) {
-      $('#pagina').innerHTML = '<div class="benvenuto"><img src="icona-512.png" alt=""><div class="lettura"><span class="rotella"></span>Mi collego a Dropbox</div></div>';
+      $('#pagina').innerHTML = '<div class="benvenuto"><img src="ricordi-512.png" alt=""><div class="lettura"><span class="rotella"></span>Mi collego a Dropbox</div></div>';
       try { await gettone({ grant_type: 'authorization_code', code: q.get('code'), code_verifier: p.prova, redirect_uri: QUI }); navigator.storage?.persist?.(); }
       catch (e) { nota = e.rete ? 'Internet non ha risposto: riprova.' : 'Il collegamento non è riuscito: riprova.'; }
     } else nota = q.has('error') ? 'Senza il permesso Ricordi non può vedere le foto.' : 'Il collegamento non è riuscito: riprova.';

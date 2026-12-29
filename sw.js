@@ -1,6 +1,6 @@
 // La pagina di Ricordi resta nel telefono, cosi' si apre subito; appena c'e' una versione nuova la prende.
-const NOME = 'ricordi-pagina-1';
-const PEZZI = ['./', 'app.js', 'stile.css', 'manifest.webmanifest', 'icona-192.png', 'font/fraunces.woff2'];
+const NOME = 'ricordi-pagina-2';
+const PEZZI = ['./', 'app.js', 'stile.css', 'manifest.webmanifest', 'ricordi-192.png', 'font/fraunces.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(NOME).then(c => c.addAll(PEZZI.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('ricordi-pagina-') && k !== NOME) await caches.delete(k);
