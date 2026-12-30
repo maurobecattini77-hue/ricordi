@@ -217,7 +217,6 @@ const vedetta = new IntersectionObserver(v => { for (const x of v) if (x.isInter
 async function metteFoto(i) {
   const f = file.get(i.dataset.f); if (!f) return;
   const u = await piccola(f, i.dataset.m); if (u) { i.onload = () => i.classList.add('pronta'); i.src = u; }
-  if (i.dataset.m === '2') try { const b = await scaricaGrande(f); if (b && i.isConnected) { const g = URL.createObjectURL(b), n = new Image(); n.src = g; await n.decode(); i.src = g; i.classList.add('pronta'); setTimeout(() => URL.revokeObjectURL(g), 60000); } } catch {}
 }
 async function sfoltisci() {
   if (sfoltendo) return; sfoltendo = true;
@@ -331,7 +330,7 @@ function mostra(html, chiave, stessa) {
   vedetta.disconnect(); $('#pagina').innerHTML = html;
   accendi($('#pagina')); scrollTo(0, y); mettiTasti();
 }
-function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) { const f = file.get(i.dataset.f), u = f && piccole.get(f.id + f.r + (i.dataset.m ? 'm' : '')); if (u) { i.classList.add('pronta'); i.src = u; } if (!u || i.dataset.m === '2') vedetta.observe(i); } }
+function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) { const f = file.get(i.dataset.f), u = f && piccole.get(f.id + f.r + (i.dataset.m ? 'm' : '')); if (u) { i.classList.add('pronta'); i.src = u; } else vedetta.observe(i); } }
 function disegna(stessa) {
   if (!permesso) return;
   const p = dove(); if (p === 'cerca') { if (!stessa) schermataCerca(); else disegnaTrovate(); return; }
@@ -340,18 +339,8 @@ function disegna(stessa) {
   c ? schermataCartella(c, stessa) : schermataCasa(stessa);
 }
 function schermataCasa(stessa) {
-  /* le ultime scattate: contano le date scritte nei nomi delle foto; la data del file inganna (illustrazioni, copie) */
-  let g = null, u = 0, scatti = false;
-  for (const [k, l] of dentro) {
-    if (k === radice || !riassunto.get(k)?.cop) continue;
-    let ult = 0, tot = 0, mod = 0; for (const f of l) { const d = dataDalNome(f.n); if (d) { tot++; if (d > ult) ult = d; } if (f.t > mod) mod = f.t; }
-    const vere = tot >= l.length * .6 || tot >= 5; if (scatti && !vere) continue;
-    const v = vere ? ult : mod; if (vere && !scatti || v > u) { u = v; scatti = vere; g = cartelle.get(k) || { k, n: k.split('/').pop() }; }
-  }
-  const d = g && periodo(g.k), inn = g && percorso(g.k);
-  const grandeHtml = g ? `<button class="grande" data-apri="${esc(g.k)}">${img(riassunto.get(g.k).cop, 2)}<span class="fascia"><span class="quante">Le ultime foto${inn ? ', in ' + esc(inn) : ''}</span><span class="nome-grande">${esc(g.n)}</span><span class="quante">${quante(dentro.get(g.k).length)}${d ? ', ' + d : ''}</span></span></button>` : '';
   const tutte = cartelleDi(radice), sciolte = fotoDi(radice);
-  mostra(`<div class="schermata"><div class="testata"><img src="ricordi-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grandeHtml}${tutte.length ? `<h2>Tutte le cartelle</h2><div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
+  mostra(`<div class="schermata"><div class="testata"><img src="ricordi-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${tutte.length ? `<div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
 }
 const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}">${SEGNI.via}</button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
 function schermataCartella(c, stessa) {
@@ -451,7 +440,8 @@ const AZIONI = {
   collega: chiediPermesso, cerca: () => { ricerca = ''; vai('cerca'); }, indietro, esci, menu, icona: mettiIcona, 'chiudi-foglio': chiudiFoglio,
   aggiorna: () => { chiudiFoglio(); guasto = ''; leggiDropbox(); },
   libera: async () => { chiudiFoglio(); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); firma = ''; disegna(true); },
-  scollega: () => foglio('<h2>Scollegare Dropbox?</h2><p>Ricordi non vedrà più le foto finché non la colleghi di nuovo. In Dropbox resta tutto com\'è.</p><div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button><button class="pieno" data-fai="scollega-si">Sì, scollega</button></div>'),
+  /* "No" sta dove si e' appena toccato e "Si'" si accende dopo un secondo: due tocchi di fila non scollegano niente */
+  scollega: () => { foglio('<h2>Sei sicuro di voler scollegare Dropbox?</h2><p>Ricordi non vedrà più le tue foto e, per riaverle, dovrai ricollegarla da capo. In Dropbox resta tutto com\'è.</p><div class="colonna"><button class="chiaro" data-fai="scollega-si" disabled>Sì, scollega</button><button class="pieno" data-fai="chiudi-foglio">No, resta collegata</button></div>'); const b = $('#velo [data-fai=scollega-si]'); setTimeout(() => b.disabled = false, 1000); },
   'scollega-si': async () => { chiudiFoglio(); try { await chiama(API + '/2/auth/token/revoke'); } catch {} permesso = null; await scrivi('permesso'); await scrivi('indice'); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); location.replace(QUI); }
 };
 document.addEventListener('click', e => {
