@@ -727,6 +727,11 @@ document.addEventListener('click', e => {
 const visore = $('#visore'), nastro = $('#nastro'), SPAZIO = 28;
 let lista = [], ora = 0, verso = 1, quadri = new Map(), aperto = false, mioPieno = false, uscita = Promise.resolve(), veglia = null;
 let L = innerWidth, A = innerHeight;
+/* fra i tondini e la foto ci vuole aria: in piedi una foto alta scende di poco, se sotto c'e' posto, cosi' i tondini restano sul nero */
+let sottoTasti = 0; const misuraTasti = () => { sottoTasti = tasti.firstChild.getBoundingClientRect().bottom + 12; };
+const scosto = h => { const c = (A - h) / 2; return A <= L || c >= sottoTasti || 2 * c < sottoTasti + 4 ? 0 : sottoTasti - c; };
+const assesta = (q, nw = q.nw, nh = q.nh) => { q.nw = nw; q.nh = nh; if (nw) q.el.style.setProperty('--giu-foto', scosto(nh * Math.min(L / nw, A / nh)) + 'px'); };
+const misurata = async u => { const i = new Image(); i.src = u; await i.decode(); return i; };
 const pos = (q, dx, dy = 0) => { q.el.style.transform = `translate3d(${(q.i - ora) * (L + SPAZIO) + dx}px,${q.i === ora ? dy : 0}px,0)`; };
 function quadro(i) {
   let q = quadri.get(i); if (q) return q;
@@ -734,7 +739,7 @@ function quadro(i) {
   q = { i, f, el, z: 1, x: 0, y: 0 };
   if (f.f) {
     el.innerHTML = `<img class="ferma" alt=""><button class="avvia" aria-label="Guarda il video">${SEGNI.via}</button><div class="scritta">${f.x ? 'Questo si guarda in Dropbox' : 'Video'}</div>`; let grande = false;
-    const i = el.firstChild, s = el.lastChild, metti = u => { i.src = u; if (!q.vista) { q.vista = true; if (s.textContent === 'Video') s.textContent = ''; } };
+    const i = el.firstChild, s = el.lastChild, metti = u => misurata(u).then(m => { assesta(q, m.naturalWidth, m.naturalHeight); i.src = u; if (!q.vista) { q.vista = true; if (s.textContent === 'Video') s.textContent = ''; } }).catch(() => {});
     piccola(f).then(u => { if (u && !grande) metti(u); });
     scaricaGrande(f).then(async b => { if (!b) return; const u = URL.createObjectURL(b), n = new Image(); n.src = u; await n.decode(); grande = true; metti(u); setTimeout(() => URL.revokeObjectURL(u), 60000); }).catch(() => {});
   }
@@ -742,13 +747,13 @@ function quadro(i) {
     el.innerHTML = '<div class="tela"><img class="sfocata" alt=""><img class="nitida" alt=""></div><span class="rotella" hidden></span>';
     q.tela = el.firstChild; q.sf = q.tela.children[0]; q.ni = q.tela.children[1]; q.ro = el.lastChild;
     const g = grandi.get(f.id + f.r);
-    if (g) nitida(q, g); else { piccola(f).then(u => { if (u && !q.ok) q.sf.src = u; }); setTimeout(() => { if (!q.ok) q.ro.hidden = false; }, 900); }
+    if (g) nitida(q, g); else { piccola(f).then(async u => { const m = u && await misurata(u); if (m && !q.ok) { assesta(q, m.naturalWidth, m.naturalHeight); q.sf.src = u; } }).catch(() => {}); setTimeout(() => { if (!q.ok) q.ro.hidden = false; }, 900); }
   }
   nastro.append(el); quadri.set(i, q); return q;
 }
 function nitida(q, u) {
   const prova = new Image(); prova.src = u;
-  prova.decode().then(() => { q.ok = true; q.nw = prova.naturalWidth; q.nh = prova.naturalHeight; q.ni.src = u; q.ni.classList.add('pronta'); q.ro.hidden = true; }).catch(() => {});
+  prova.decode().then(() => { q.ok = true; assesta(q, prova.naturalWidth, prova.naturalHeight); q.ni.src = u; q.ni.classList.add('pronta'); q.ro.hidden = true; }).catch(() => {});
 }
 quandoArriva = (f, u) => { for (const q of quadri.values()) if (q.f === f && !q.ok) nitida(q, u); };
 function sistema(dx = 0, morbido = 0) {
@@ -764,7 +769,7 @@ const prossime = () => voglio([0, verso, 2 * verso, -verso, 3 * verso, 4 * verso
 function apriVisore(l, i) {
   lista = l; ora = i; verso = 1; aperto = true; L = innerWidth; A = innerHeight; nastro.innerHTML = ''; quadri.clear();
   $('#sopra').classList.remove('vedi'); visore.hidden = false; visore.style.background = ''; document.body.style.overflow = 'hidden';
-  avanti({ dentro: true, visore: true }, location.href); mettiTasti();
+  avanti({ dentro: true, visore: true }, location.href); mettiTasti(); misuraTasti();
   if (!giaApp && document.documentElement.requestFullscreen) uscita.then(() => aperto && document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => mioPieno = aperto)).catch(() => {});
   sistema(); prossime(); resta();
 }
@@ -780,9 +785,9 @@ function gira(d) { const n = ora + d; if (n < 0 || n >= lista.length) return sis
 
 /* misure della foto dentro lo schermo, per ingrandirla senza farla scappare */
 function limiti(q) {
-  const nw = q.nw || q.sf?.naturalWidth || L, nh = q.nh || q.sf?.naturalHeight || A, k = Math.min(L / nw, A / nh), w = nw * k, h = nh * k, ox = (L - w) / 2, oy = (A - h) / 2;
-  const asse = (o, d, S, v) => d * q.z <= S ? (S - d * q.z) / 2 - o * q.z : Math.min(-o * q.z, Math.max(S - (o + d) * q.z, v));
-  return { w, h, x: asse(ox, w, L, q.x), y: asse(oy, h, A, q.y) };
+  const nw = q.nw || L, nh = q.nh || A, k = Math.min(L / nw, A / nh), w = nw * k, h = nh * k, sc = scosto(h), ox = (L - w) / 2, oy = (A - h) / 2 + sc;
+  const asse = (o, d, S, v, s = 0) => d * q.z <= S ? (S - d * q.z) / 2 + Math.min(s, (S - d * q.z) / 2) - o * q.z : Math.min(-o * q.z, Math.max(S - (o + d) * q.z, v));
+  return { w, h, x: asse(ox, w, L, q.x), y: asse(oy, h, A, q.y, sc) };
 }
 function ingrandisci(q, z, cx, cy, morbido) {
   if (!q.tela) return; z = Math.max(1, Math.min(6, z));
@@ -870,10 +875,13 @@ visore.addEventListener('contextmenu', e => e.preventDefault());
 /* senza questo, dopo una strisciata veloce Chrome crede che la pagina scorra ancora e si mangia il tocco seguente */
 for (const n of ['touchstart', 'touchmove']) visore.addEventListener(n, e => { if (e.cancelable && !e.target.closest('#sopra.vedi button, video')) e.preventDefault(); }, { passive: false });
 addEventListener('keydown', e => { if (PROPRIO && e.key === 'Escape') return; if (!aperto || foglioSopra) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
-addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
+addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; misuraTasti(); for (const q of quadri.values()) assesta(q); dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && aperto && mioPieno) { mioPieno = false; chiudiVisore(); } });
 addEventListener('pagehide', salvaPosto); addEventListener('pointerdown', () => fermo = false, true);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return salvaPosto(); if (aperto) resta(); if (permesso && Date.now() - ultimaLettura > 3e5) { ultimaLettura = Date.now(); leggiDropbox(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return salvaPosto(); if (aperto) resta(); novita(15e3); });
+/* le cose nuove di Dropbox arrivano da sole: appena si torna nell'app e, mentre e' aperta, una volta al minuto */
+const novita = dopo => { if (permesso && !leggendo && Date.now() - ultimaLettura > dopo) { ultimaLettura = Date.now(); leggiDropbox(); } };
+setInterval(() => { if (document.visibilityState === 'visible' && completo && !senzaRete && !guasto && !aperto && $('#velo').hidden) novita(55e3); }, 10e3);
 function tornato() { if (foglioSopra) { foglioSopra = false; $('#velo').hidden = true; return; } if (!$('#velo').hidden) chiudiFoglio(); if (aperto) return spegniVisore(); firma = ''; disegna(); }
 if (!PROPRIO) addEventListener('popstate', tornato);
 addEventListener('online', () => { if (permesso && senzaRete) leggiDropbox(); });
