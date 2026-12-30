@@ -77,7 +77,7 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .foglio .voce{display:flex;gap:14px;align-items:center;width:100%;padding:14px 4px;font-size:17px;border-bottom:1px solid var(--filo)}
 .foglio .voce:last-child{border:0}
 .foglio .voce svg{color:var(--viola);flex:none}
-.foglio .voce small{display:block;color:var(--piano);font-size:14px}
+.foglio .voce small{display:block;color:var(--piano);font-size:14px}.foglio .voce small:empty{display:none}
 .fila{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .colonna{display:grid;gap:6px;margin-top:4px}.colonna button{text-align:center}.chiaro:disabled{opacity:.35}
 .foglio ol{padding-left:22px;margin-bottom:14px;color:#5F4E74}.foglio li{margin:7px 0}
@@ -98,9 +98,8 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 #conto{font-size:16px}
 .foglio .voce:active{background:#F6EFFA}
 .voce .copertina{width:84px;flex:none;border-radius:12px}
-.foglio.scelta p{margin-bottom:6px}
 #manda{padding-top:2px}#manda+h2{margin-top:18px}#manda:disabled{opacity:.55}#manda+.fila{margin-top:12px}#manda.pronta{background:#F1E6F7;border-radius:16px;padding:14px 12px;border-bottom:0}
-@media (orientation:landscape) and (max-height:500px){#manda{padding:0 4px 9px}#manda+h2{margin:12px 0 2px;font-size:20px}#manda+h2+p{display:none}#manda.pronta{padding:8px 12px}}
+@media (orientation:landscape) and (max-height:500px){#manda{padding:0 4px 9px}#manda+h2{margin:12px 0 2px;font-size:20px}#manda.pronta{padding:8px 12px}}
 @media (orientation:landscape) and (max-height:500px){.foglio.scelta{max-width:600px;padding:16px 22px 12px}.scelta .voce{padding:9px 4px}.scelta .voce .copertina{width:72px}}
 .voce>span:last-child{min-width:0;overflow-wrap:anywhere}
 /* indietro e chiudi: sempre in vista, anche scorrendo; sulla foto scuri e leggeri per non disturbarla */

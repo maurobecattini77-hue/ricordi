@@ -400,7 +400,7 @@ const statoHtml = () => {
 const disegnaStato = () => { const s = $('#stato'); if (s) s.innerHTML = statoHtml(); };
 function avvisoIcona() {
   if (giaApp || !invito && localStorage.getItem('ricordi-icona')) return '';
-  return `<div class="avviso"><img src="ricordi-192.png" alt=""><p><strong>Metti l'icona</strong>Resta sul telefono, per sempre.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
+  return `<div class="avviso"><img src="ricordi-192.png" alt=""><p><strong>Installa Ricordi</strong>L'icona va nella schermata Home.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
 }
 function mostra(html, chiave, stessa) {
   const y = stessa ? scrollY : altezze.get(chiave) || 0; if (!stessa) { fermaVocale(); laChat = null; } udito.disconnect();
@@ -663,7 +663,7 @@ async function daMandare(f, segnale, passo) {
   /* Dropbox manda la copia come file qualsiasi: senza dire che e' una foto Android la rifiuta */
   const coda = { 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp' }[b.type]; return new File([b], nome + (coda || '.jpg'), { type: coda ? b.type : 'image/jpeg' });
 }
-const rigaManda = f => { const mega = Math.max(1, Math.round(f.s / 1048576)), no = f.f && f.s > TETTO_MANDA; return `<button class="voce" id="manda"${no ? ' disabled' : ''}>${SEGNI.condividi}<span>Condividi ${f.f ? 'il video' : 'la foto'}<small>${no ? `Pesa ${mega} MB: da qui si arriva a 50` : f.f ? `Parte solo il video, ${mega} MB` : 'Parte solo la foto, senza scritte'}</small></span></button>`; };
+const rigaManda = f => { const mega = Math.max(1, Math.round(f.s / 1048576)), no = f.f && f.s > TETTO_MANDA; return `<button class="voce" id="manda"${no ? ' disabled' : ''}>${SEGNI.condividi}<span>Condividi ${f.f ? 'il video' : 'la foto'}<small>${no ? `Troppo grande: ${mega} MB, il massimo è 50` : ''}</small></span></button>`; };
 /* la foto si prepara appena si apre il foglio, il video (che pesa) solo quando si tocca */
 function accendiManda(f) {
   const b = $('#manda'); if (!b || b.disabled) return; const s = b.querySelector('small'), scritta = s.textContent, stop = new AbortController(); let pronto = null, attesa = null;
@@ -687,7 +687,7 @@ function accendiManda(f) {
 function scegliCopertina(f = lista[ora]) {
   if (!f || f.a || f.c) return; const l = f.f ? [] : cartelleSopra(f), manda = siManda(f); if (!l.length && !manda) return;
   $('#sopra').classList.remove('vedi'); navigator.vibrate?.(18);
-  foglio((manda ? rigaManda(f) : '') + (l.length ? '<h2>Usa come copertina</h2><p>Tocca la cartella e la sua copertina cambia.</p>' : '') + `${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
+  foglio((manda ? rigaManda(f) : '') + (l.length ? '<h2>Usa come copertina</h2>' : '') + `${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
   if (aperto) { foglioSopra = true; avanti({ dentro: true, visore: true, foglio: true }, location.href); }
   accendiManda(f);
   const v = $('#velo'); v.firstChild.classList.add('scelta'); for (const i of v.querySelectorAll('img[data-f]')) metteFoto(i);
@@ -704,7 +704,7 @@ async function mettiCopertina(f, k, su) {
 function scegliRiquadro(k) {
   if (!cartelle.has(k)) return; const c = nelRiquadro(), via = c === k;
   navigator.vibrate?.(18);
-  foglio(`<h2>${esc(nomeCartella(k))}</h2><button class="voce" id="mettila">${via ? SEGNI.senza : SEGNI.riquadro}<span>${via ? 'Nessun riquadro iniziale' : 'Metti nel riquadro iniziale'}<small>${via ? 'Restano solo le cartelle' : c ? `Prende il posto di «${esc(nomeCartella(c))}»` : 'La vedi in grande appena apri Ricordi'}</small></span></button><div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
+  foglio(`<h2>${esc(nomeCartella(k))}</h2><button class="voce" id="mettila">${via ? SEGNI.senza : SEGNI.riquadro}<span>${via ? 'Nessun riquadro iniziale' : 'Metti nel riquadro iniziale'}<small>${!via && c ? `Al posto di «${esc(nomeCartella(c))}»` : ''}</small></span></button><div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
   $('#mettila').onclick = () => { chiudiFoglio(); mettiRiquadro(via ? '' : k); };
 }
 async function mettiRiquadro(k) {
