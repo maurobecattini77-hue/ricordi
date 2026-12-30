@@ -5,7 +5,7 @@ const CHIAVE = '5ucmog9oykczn6x';
 const RADICE = '/Immagini';
 const API = 'https://api.dropboxapi.com', CONTENUTI = 'https://content.dropboxapi.com', PERMESSO = 'https://www.dropbox.com/oauth2/authorize';
 const QUI = new URL('./', location.href.split(/[?#]/)[0]).href;
-const FOTO = /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif|dng|cr2)$/i, FILMATI = /\.(mp4|m4v|mov|webm|3gp)$/i, VECCHI = /\.(avi|mpe?g|wmv|mts|mkv|flv)$/i, MOSTRABILI = /\.(jpe?g|png|webp|gif|bmp)$/i;
+const FOTO = /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif|dng|cr2)$/i, FILMATI = /\.(mp4|m4v|mov|webm|3gp)$/i, VECCHI = /\.(avi|mpe?g|wmv|mts|mkv|flv)$/i, SUONI = /\.(opus|ogg|oga|mp3|m4a|aac|wav|amr)$/i, TESTI = /\.txt$/i, MOSTRABILI = /\.(jpe?g|png|webp|gif|bmp)$/i;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -20,6 +20,10 @@ const SEGNI = {
   cartella: '<svg class="vuota" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
   chiudi: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   via: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+  pausa: '<svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>',
+  voce: '<svg class="vuota" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M20.5 12a7.5 7.5 0 0 1-7.5 7.5H4l1.8-2.9A7.5 7.5 0 0 1 11 4.5h2a7.5 7.5 0 0 1 7.5 7.5zM9 10.5h6.5M9 14h4"/></svg>',
+  calendario: '<svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3v4M15.5 3v4"/></svg>',
   aggiorna: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>',
   telefono: '<svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
   spazio: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
@@ -81,7 +85,7 @@ async function chiama(url, { arg, corpo, segnale } = {}) {
 
 /* ---------- indice delle cartelle ---------- */
 let tolte = 0, cartelle = new Map(), file = new Map(), cursore = null, completo = false, leggendo = false, senzaRete = false;
-let figli = new Map(), dentro = new Map(), riassunto = new Map();
+let figli = new Map(), dentro = new Map(), riassunto = new Map(), suoni = new Map(), testi = new Map();
 const radice = RADICE.toLowerCase();
 const madre = p => p.slice(0, p.lastIndexOf('/'));
 function dataDalNome(n) {
@@ -96,9 +100,9 @@ function metti(voci) {
     const k = v.path_lower; if (!k) continue;
     if (v['.tag'] === 'folder') { const c = cartelle.get(k); if (!c || c.n !== v.name) { cartelle.set(k, { k, n: v.name }); cambi++; } }
     else if (v['.tag'] === 'file') {
-      const x = VECCHI.test(v.name), f = x || FILMATI.test(v.name); if (!veroFile(v.name) || !f && !FOTO.test(v.name)) continue;
+      const x = VECCHI.test(v.name), f = x || FILMATI.test(v.name); const a = SUONI.test(v.name), t = TESTI.test(v.name); if (!veroFile(v.name) || !f && !a && !t && !FOTO.test(v.name)) continue;
       const c = file.get(k); if (c && c.r === v.rev) continue;
-      file.set(k, { k, id: v.id, n: v.name, r: v.rev, t: Date.parse(v.client_modified) || 0, s: v.size, f, x }); cambi++;
+      file.set(k, { k, id: v.id, n: v.name, r: v.rev, t: Date.parse(v.client_modified) || 0, s: v.size, f, x, ...(a && { a }), ...(t && { c: true }) }); cambi++;
     } else if (v['.tag'] === 'deleted') {
       if (file.delete(k)) { cambi++; tolte++; }
       if (cartelle.has(k)) { tolte++; cartelle.delete(k); cambi++; const q = k + '/'; for (const x of cartelle.keys()) if (x.startsWith(q)) cartelle.delete(x); for (const x of file.keys()) if (x.startsWith(q)) file.delete(x); }
@@ -146,9 +150,9 @@ function mettiScelte(trovate) {
 }
 function riassumi() {
   const cercate = new Set([...scelte.values()].map(s => s.id)), trovate = new Map(); if (riquadro?.id) cercate.add(riquadro.id);
-  figli = new Map(); dentro = new Map(); riassunto = new Map();
+  figli = new Map(); dentro = new Map(); riassunto = new Map(); suoni = new Map(); testi = new Map();
   for (const c of cartelle.values()) { if (c.k === radice) continue; const m = madre(c.k); (figli.get(m) || figli.set(m, []).get(m)).push(c); }
-  for (const f of file.values()) { if (cercate.has(f.id)) trovate.set(f.id, f); const m = madre(f.k); (dentro.get(m) || dentro.set(m, []).get(m)).push(f); }
+  for (const f of file.values()) { if (cercate.has(f.id)) trovate.set(f.id, f); const m = madre(f.k); if (f.a || f.c) { const q = f.a ? suoni : testi; (q.get(m) || q.set(m, []).get(m)).push(f); continue; } (dentro.get(m) || dentro.set(m, []).get(m)).push(f); }
   for (const [k, l] of dentro) {
     let ultima = 0, prima = null, film = null, nv = 0;
     for (const f of l) { const d = dataDalNome(f.n) || f.t; if (d > ultima) ultima = d; if (f.f) { nv++; if (!film || f.n < film.n) film = f; } else if (!prima || f.n < prima.n) prima = f; }
@@ -163,10 +167,10 @@ function riassumi() {
 }
 const fotoDi = p => { const l = dentro.get(p) || []; if (!l.ordinata) { l.sort((a, b) => ordine.compare(a.n, b.n)); l.ordinata = true; } return l; };
 const cartelleDi = p => (figli.get(p) || []).slice().sort((a, b) => ordine.compare(a.n, b.n));
-const salvaIndice = () => scrivi('indice', { cartelle: [...cartelle.values()], file: [...file.values()], cursore, completo }).catch(() => {});
+const salvaIndice = () => scrivi('indice', { cartelle: [...cartelle.values()], file: [...file.values()], cursore, completo, v: 2 }).catch(() => {});
 
 async function leggiDropbox() {
-  if (leggendo) return; leggendo = true; senzaRete = false; disegnaStato();
+  if (leggendo) return; leggendo = true; senzaRete = false; disegnaStato(); let visti = !cursore && file.size ? new Set() : null;
   try {
     if (!cursore) {
       const r = await (await chiama(API + '/2/files/list_folder', { corpo: { path: RADICE, limit: 2000 } })).json();
@@ -175,14 +179,16 @@ async function leggiDropbox() {
     let r, giri = 0;
     do {
       try { r = await (await chiama(API + (cursore ? '/2/files/list_folder/continue' : '/2/files/list_folder'), { corpo: cursore ? { cursor: cursore } : { path: RADICE, recursive: true, limit: 2000 } })).json(); }
-      catch (e) { if (e.stato === 409 && cursore && /reset/.test(e.testo)) { cursore = null; completo = false; cartelle.clear(); file.clear(); continue; } throw e; }
-      const c = metti(r.entries); cursore = r.cursor; giri++;
+      catch (e) { if (e.stato === 409 && cursore && /reset/.test(e.testo)) { cursore = visti = null; completo = false; cartelle.clear(); file.clear(); continue; } throw e; }
+      let c = metti(r.entries); cursore = r.cursor; giri++;
+      if (visti) { for (const v of r.entries) visti.add(v.path_lower); if (!r.has_more) { for (const q of [file, cartelle]) for (const k of [...q.keys()]) if (!visti.has(k) && k !== radice) { q.delete(k); tolte++; c++; } visti = null; } }
       if (c) { riassumi(); disegna(true); }
-      if (giri % 6 === 0 && r.has_more) await salvaIndice();
+      if (giri % 6 === 0 && r.has_more && !visti) await salvaIndice();
       if (!r.has_more) { const primo = !completo; completo = true; if (primo) riassumi(); if (c || primo) await salvaIndice(); }
     } while (!cursore || r.has_more);
   } catch (e) {
     if (e.scaduto) { permesso = null; await scrivi('permesso'); leggendo = false; return benvenuto('Dropbox chiede di nuovo il permesso.'); }
+    if (visti) cursore = null;
     senzaRete = !!e.rete; if (!e.rete) { console.error(e); guasto = 'Dropbox non ha risposto come doveva. Riprova fra poco con Aggiorna.'; }
   }
   leggendo = false; disegna(true);
@@ -351,11 +357,11 @@ function riprendiPosto() {
   if (p && !(Date.now() - p.t < TIENE)) p = null;
   if (p) { passi = p.passi || []; history.replaceState(p.s, '', p.u); altezze = new Map(p.y); ricerca = p.ricerca || ''; }
   while (history.state?.visore && passi.length) { const x = passi.pop(); history.replaceState(x.s, '', x.u); }
-  if (dove() && dove() !== 'cerca' && !cartelle.has(dove())) { history.replaceState(null, '', QUI); p = null; }
+  if (!esiste(dove())) { history.replaceState(null, '', QUI); p = null; }
   if (!dove()) passi = []; else if (!passi.length) passi = [{ s: null, u: QUI }];
   if (p) altezze.set(dove(), p.qui); guardia(); return p?.foto || '';
 }
-function riapriFoto(id) { const l = dove() === 'cerca' ? trovate : fotoDi(dove() || radice), i = id ? l.findIndex(f => f.id === id) : -1; if (i >= 0) apriVisore(l, i); }
+function riapriFoto(id) { const l = listaQui(), i = id ? l.findIndex(f => f.id === id) : -1; if (i >= 0) apriVisore(l, i); }
 /* i due pulsanti sempre in vista: indietro a sinistra, chiudi l'app a destra */
 const tasti = document.createElement('div'); tasti.id = 'tasti';
 tasti.innerHTML = `<button class="tondo" data-fai="indietro" aria-label="Indietro" hidden>${SEGNI.indietro}</button><button class="tondo" data-fai="esci" aria-label="Chiudi Ricordi"${giaApp ? '' : ' hidden'}>${SEGNI.chiudi}</button>`;
@@ -383,7 +389,7 @@ function periodo(p) {
 }
 const img = (f, m) => f ? `<img alt="" data-f="${esc(f.k)}"${m ? ` data-m="${m}"` : ''}>` : '';
 const percorso = p => { const l = []; for (let m = madre(p); m.length > radice.length; m = madre(m)) l.unshift(cartelle.get(m)?.n || m.split('/').pop()); return l.join(', '); };
-const schedaCartella = (c, conDove) => { const r = riassunto.get(c.k), d = conDove === true && percorso(c.k); return `<button class="cartella" data-apri="${esc(c.k)}"><span class="copertina">${r?.cop ? img(r.cop, 1) : SEGNI.cartella}</span><span class="nome">${esc(c.n)}</span>${d ? `<span class="quante">in ${esc(d)}</span>` : ''}<span class="quante">${r ? conta(r) : completo ? 'Nessuna foto' : ''}</span></button>`; };
+const schedaCartella = (c, conDove) => { const r = riassunto.get(c.k), d = conDove === true && percorso(c.k); return `<button class="cartella" data-apri="${esc(c.k)}"><span class="copertina">${r?.cop ? img(r.cop, 1) : suoni.has(c.k) ? SEGNI.voce : SEGNI.cartella}</span><span class="nome">${esc(c.n)}</span>${d ? `<span class="quante">in ${esc(d)}</span>` : ''}<span class="quante">${[r && conta(r), contaVoci(c.k), !r && !suoni.has(c.k) && testi.has(c.k) && 'Da leggere'].filter(Boolean).join(', ') || (completo ? 'Nessuna foto' : '')}</span></button>`; };
 const statoHtml = () => {
   if (leggendo && !completo) return `<div class="lettura"><span class="rotella"></span>${riassunto.has(radice) ? 'Sto leggendo le tue cartelle: ' + quante(riassunto.get(radice)?.n || 0) + ' finora' : 'Sto leggendo le tue cartelle'}</div>`;
   if (senzaRete) return '<div class="lettura">Non c\'è internet: vedi solo le foto già guardate da poco.</div>';
@@ -395,7 +401,7 @@ function avvisoIcona() {
   return `<div class="avviso"><img src="ricordi-192.png" alt=""><p><strong>Metti l'icona</strong>Resta sul telefono, per sempre.</p><button class="pieno" data-fai="icona">Installa</button></div>`;
 }
 function mostra(html, chiave, stessa) {
-  const y = stessa ? scrollY : altezze.get(chiave) || 0;
+  const y = stessa ? scrollY : altezze.get(chiave) || 0; if (!stessa) { fermaVocale(); laChat = null; } udito.disconnect();
   vedetta.disconnect(); $('#pagina').innerHTML = html;
   accendi($('#pagina')); scrollTo(0, y); mettiTasti();
 }
@@ -403,7 +409,9 @@ function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) {
 function disegna(stessa) {
   if (!permesso) return;
   const p = dove(); if (p === 'cerca') { if (!stessa) schermataCerca(); else disegnaTrovate(); return; }
-  const c = p && cartelle.get(p), n = riassunto.get(c ? p : radice)?.n || 0, f = [c ? p : '', n, c ? (figli.get(p) || []).length : cartelle.size, !!invito, completo, tolte, c ? '' : nelRiquadro()].join();
+  if (file.get(p)?.c) { if (!stessa) schermataTesto(file.get(p)); return; }
+  if (p.endsWith(VOCALI)) { const k = p.slice(0, -VOCALI.length), q = p + suoni.get(k)?.length; if (stessa && q === firma) return; firma = q; return schermataVocali(k, stessa); }
+  const c = p && cartelle.get(p), n = riassunto.get(c ? p : radice)?.n || 0, f = [c ? p : '', n, c ? (figli.get(p) || []).length : cartelle.size, !!invito, completo, tolte, c ? '' : nelRiquadro(), suoni.size, testi.size, suoni.get(p)?.length].join();
   if (stessa && f === firma) return disegnaStato(); firma = f;
   c ? schermataCartella(c, stessa) : schermataCasa(stessa);
 }
@@ -415,8 +423,9 @@ function schermataCasa(stessa) {
 }
 const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}" aria-label="Video">${img(f)}<span class="segno">${SEGNI.via}</span></button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
 function schermataCartella(c, stessa) {
+  const righe = (testi.get(c.k) || []).slice().sort((a, b) => /whatsapp|chat/i.test(b.n) - /whatsapp|chat/i.test(a.n) || ordine.compare(a.n, b.n)).map(f => `<button class="riga" data-vai="${esc(f.k)}">${SEGNI.chat}<span>${/whatsapp|chat/i.test(f.n) ? 'Leggi la chat' : 'Leggi il testo'}<small>${esc(senzaCoda(f.n))}</small></span></button>`).join('') + (suoni.has(c.k) ? `<button class="riga" data-vai="${esc(c.k + VOCALI)}">${SEGNI.voce}<span>${/ vocal/.test(contaVoci(c.k)) ? 'Ascolta i vocali' : 'Ascolta gli audio'}<small>${contaVoci(c.k)}</small></span></button>` : '');
   const sotto = cartelleDi(c.k), l = fotoDi(c.k), d = periodo(c.k), n = riassunto.get(c.k)?.n || 0, dv = percorso(c.k);
-  mostra(`<div class="schermata"><div class="testata dentro"><h1${c.n.length > 36 ? ' class="lungo"' : ''}>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? conta(riassunto.get(c.k)) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${!n && !sotto.length && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
+  mostra(`<div class="schermata"><div class="testata dentro"><h1${c.n.length > 36 ? ' class="lungo"' : ''}>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? conta(riassunto.get(c.k)) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${righe && `<div class="righe">${righe}</div>`}${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${!n && !sotto.length && !righe && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
 }
 let ricerca = '', trovate = [], cercato = '', attesaCerca = 0;
 const piano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -464,8 +473,162 @@ function disegnaTrovate() {
   const t = $('#trovate'), f = ricerca + cartelle.size + '-' + file.size; if (!t || aperto || f === cercato) return; cercato = f;
   t.innerHTML = trovateHtml(); accendi(t);
 }
-function vai(p) { altezze.set(dove(), scrollY); if (p !== 'cerca') altezze.delete(p); avanti({ dentro: true }, p ? '#' + encodeURIComponent(p) : QUI); firma = ''; disegna(); if (p && p !== 'cerca') leggiCartella(p); }
+function vai(p) { altezze.set(dove(), scrollY); if (p !== 'cerca') altezze.delete(p); avanti({ dentro: true }, p ? '#' + encodeURIComponent(p) : QUI); firma = ''; disegna(); if (cartelle.has(p)) leggiCartella(p); }
 const indietro = () => aperto ? chiudiVisore() : history.state?.dentro ? torna() : (history.replaceState(null, '', QUI), firma = '', disegna());
+
+/* ---------- vocali ----------
+   Si scaricano interi (pesano poco) solo quelli che si vedono, cosi' partono subito e se ne sa la durata; i file grossi si ascoltano dal collegamento */
+const VOCALI = '//vocali', lettore = new Audio(), voci = new Map(); let suona = '', filaVoci = [], vociInCorso = 0, tuttiVoci = [];
+const TIPI = { opus: 'audio/ogg', ogg: 'audio/ogg', oga: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav' };
+const minuti = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const senzaCoda = n => n.replace(/\.[^.]+$/, '');
+function contaVoci(k) { const l = suoni.get(k) || []; if (!l.length) return ''; const v = l.every(f => /\.opus$/i.test(f.n)); return l.length.toLocaleString('it-IT') + (v ? l.length === 1 ? ' vocale' : ' vocali' : ' audio'); }
+const scarica = async f => { const g = await dallaCassa(nomeCassa, f); if (g) return g; const b = new Blob([await (await chiama(CONTENUTI + '/2/files/download', { arg: { path: f.id } })).arrayBuffer()], { type: TIPI[f.n.split('.').pop().toLowerCase()] || 'text/plain' }); conserva(nomeCassa, f, b); return b; };
+async function durataDi(b, f) {
+  try {
+    if (b.type === 'audio/ogg') { const x = new DataView(await b.slice(-65536).arrayBuffer()); for (let i = x.byteLength - 27; i >= 0; i--) if (x.getUint32(i) === 0x4F676753) return (x.getUint32(i + 6, true) + x.getUint32(i + 10, true) * 4294967296) / 48000; }
+    if (b.type === 'audio/wav') { const x = new DataView(await b.slice(0, 44).arrayBuffer()); const d = (f.s - 44) / x.getUint32(28, true); return d > 0 && d < 36e4 ? d : 0; }
+  } catch {}
+  return 0;
+}
+function vocale(f, subito) {
+  const k = f.id + f.r, gia = voci.get(k); if (gia) { voci.delete(k); voci.set(k, gia); if (subito) gia.parti?.(); return gia.p; }
+  const v = {}; v.p = new Promise((ok, no) => {
+    v.parti = async () => { v.parti = null; filaVoci = filaVoci.filter(x => x !== v); vociInCorso++; try { const b = await scarica(f); ok({ b, d: await durataDi(b, f) }); } catch (e) { voci.delete(k); no(e); } vociInCorso--; if (vociInCorso < 4) filaVoci.pop()?.parti(); };
+  });
+  voci.set(k, v); if (voci.size > 80) voci.delete(voci.keys().next().value);
+  subito || vociInCorso < 4 ? v.parti() : filaVoci.push(v); return v.p;
+}
+const vocaleHtml = (f, sopra) => `<div class="vocale" data-v="${esc(f.k)}"><button class="suona" data-suona="1" aria-label="Ascolta">${SEGNI.via}</button><div class="mezzo">${sopra || ''}<input type="range" min="0" max="1000" value="0" aria-label="Punto del vocale"></div><span class="durata"></span></div>`;
+const rigaDi = k => k && [...document.querySelectorAll('#pagina .vocale')].find(r => r.dataset.v === k);
+const PESO = 6e6;
+const udito = new IntersectionObserver(v => { for (const x of v) { const r = x.target; clearTimeout(r.attesa); if (x.isIntersecting) r.attesa = setTimeout(async () => { udito.unobserve(r); const f = file.get(r.dataset.v); if (!f || f.s > PESO) return; try { const { d } = await vocale(f); r.d = d; if (d && suona !== f.k) r.querySelector('.durata').textContent = minuti(d); } catch {} }, 180); } }, { rootMargin: '120px 0px' });
+const ascolta = dove => { for (const r of dove.querySelectorAll('.vocale')) udito.observe(r); segnaVocale(); };
+function segnaVocale(errore) {
+  for (const r of document.querySelectorAll('#pagina .vocale.attivo')) if (r.dataset.v !== suona) { r.classList.remove('attivo', 'va'); r.querySelector('.suona').innerHTML = SEGNI.via; r.querySelector('input').value = 0; r.querySelector('input').style.setProperty('--a', 0); r.querySelector('.durata').textContent = r.d ? minuti(r.d) : ''; }
+  const r = rigaDi(suona); if (!r) return; const va = !lettore.paused, d = isFinite(lettore.duration) && lettore.duration || r.d || 0;
+  r.classList.add('attivo'); if (r.classList.toggle('va', va) !== r.mostrato || errore) { r.mostrato = va; r.querySelector('.suona').innerHTML = va ? SEGNI.pausa : SEGNI.via; }
+  if (errore) { r.querySelector('.durata').textContent = errore; return; }
+  if (!r.trascina && d) { const q = Math.min(1, lettore.currentTime / d); r.querySelector('input').value = q * 1000; r.querySelector('input').style.setProperty('--a', q); }
+  r.querySelector('.durata').textContent = minuti(lettore.currentTime || d);
+}
+function fermaVocale() { if (!suona) return; suona = ''; lettore.pause(); lettore.removeAttribute('src'); segnaVocale(); }
+async function suonaVocale(k, da = 0) {
+  if (suona === k && lettore.src) { if (da) lettore.currentTime = da * (lettore.duration || rigaDi(k)?.d || 0); return da || lettore.paused ? lettore.play().catch(() => {}) : lettore.pause(); }
+  const f = file.get(k); if (!f) return; lettore.pause(); suona = k; segnaVocale();
+  try {
+    let u, d = 0; if (f.s > PESO) u = (await (await chiama(API + '/2/files/get_temporary_link', { corpo: { path: f.id } })).json()).link; else { const v = await vocale(f, true); u = URL.createObjectURL(v.b); d = v.d; setTimeout(() => URL.revokeObjectURL(u), 36e5); }
+    if (suona !== k) return; lettore.src = u; if (da) lettore.currentTime = da * d; await lettore.play();
+  } catch (e) { if (suona === k && e?.name !== 'AbortError') { segnaVocale(e?.name === 'NotSupportedError' ? 'Non si apre' : 'Riprova'); suona = ''; } }
+}
+for (const n of ['play', 'pause', 'timeupdate']) lettore.addEventListener(n, () => suona && segnaVocale());
+/* finito uno parte il prossimo: nell'elenco sempre, nella chat solo se il messaggio dopo e' un altro vocale */
+lettore.addEventListener('ended', () => {
+  const r = rigaDi(suona); suona = ''; segnaVocale(); if (!r) return; let p = r.nextElementSibling, m = r.closest('.messaggio');
+  if (m) p = (m.nextElementSibling || m.parentElement.nextElementSibling?.querySelector('.messaggio'))?.querySelector('.vocale'); else while (p && (p.hidden || !p.matches('.vocale'))) p = p.nextElementSibling;
+  if (p) { suonaVocale(p.dataset.v); const q = p.getBoundingClientRect(); if (q.bottom > innerHeight - 90 || q.top < 90) p.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+});
+document.addEventListener('input', e => { const r = e.target.closest?.('.vocale'); if (r) { r.trascina = true; e.target.style.setProperty('--a', e.target.value / 1000); } });
+document.addEventListener('change', e => { const r = e.target.closest?.('.vocale'); if (r) { r.trascina = false; suonaVocale(r.dataset.v, Math.max(.001, e.target.value / 1000)); } });
+const chatDi = k => (testi.get(k) || []).filter(f => /whatsapp|chat/i.test(f.n));
+function schermataVocali(k, stessa) {
+  const l = (suoni.get(k) || []).map(f => [dataDalNome(f.n), f]).sort((a, b) => a[0] - b[0] || ordine.compare(a[1].n, b[1].n)); let mese = ''; tuttiVoci = l.map(x => x[1]);
+  mostra(`<div class="schermata"><div class="testata dentro"><h1>${/ vocal/.test(contaVoci(k)) ? 'Vocali' : 'Audio'}</h1></div><div class="sotto">${contaVoci(k)}<span>in ${esc(nomeCartella(k))}</span></div><div id="chi"></div><div id="voci">${l.map(([d, f]) => { const g = d && new Date(d), m = g ? MESI[g.getUTCMonth()] + ' ' + g.getUTCFullYear() : '', t = m !== mese && m ? `<h2>${mese = m}</h2>` : ''; return t + vocaleHtml(f, `<span class="di">${g ? GIORNI[g.getUTCDay()] + ' ' + g.getUTCDate() : esc(senzaCoda(f.n))}</span>`); }).join('')}</div></div>`, k + VOCALI, stessa);
+  ascolta($('#voci')); chiParla(k);
+}
+/* nella chat c'e' scritto chi ha mandato ogni vocale e a che ora */
+async function chiParla(k) {
+  const t = chatDi(k)[0]; if (!t) return; let c; try { c = await leggiChat(t); } catch { return; }
+  if (dove() !== k + VOCALI || !c.m.length) return; const da = new Map(); for (const m of c.m) if (m.al) da.set(m.al.toLowerCase(), m);
+  const nomi = new Set(); for (const r of document.querySelectorAll('#voci .vocale')) { const m = da.get(file.get(r.dataset.v)?.n.toLowerCase()); if (m) { r.chi = m.chi; nomi.add(m.chi); r.querySelector('.di').insertAdjacentHTML('beforeend', `, ${m.h}<b>${esc(m.chi)}</b>`); if (m.chi === c.io) r.classList.add('mio'); } }
+  if (nomi.size !== 2) return; const s = [...nomi].sort((a, b) => (a === c.io) - (b === c.io));
+  $('#chi').innerHTML = ['', ...s].map((n, i) => `<button class="scelta-chi${i ? '' : ' si'}" data-chi="${esc(n)}">${n ? 'Di ' + esc(n) : 'Tutti'}</button>`).join('');
+}
+function soloDi(b) {
+  for (const x of document.querySelectorAll('.scelta-chi')) x.classList.toggle('si', x === b); const n = b.dataset.chi; let q = 0, titolo = null;
+  for (const e of $('#voci').children) { if (e.matches('h2')) { if (titolo) titolo.hidden = !q; titolo = e; q = 0; } else { e.hidden = !!n && e.chi !== n; q += !e.hidden; } } if (titolo) titolo.hidden = !q;
+}
+
+/* ---------- chat e testi ---------- */
+const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'], chat = new Map(); let fotoChat = [], laChat = null, attesaSegno = 0;
+const leggiChat = f => { const k = f.id + f.r; if (!chat.has(k)) chat.set(k, scarica(f).then(async b => { const a = await b.arrayBuffer(); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(a); } catch { t = new TextDecoder('windows-1252').decode(a); } return messaggi(t.replace(/\r\n?/g, '\n'), f); }).catch(e => { chat.delete(k); throw e; })); return chat.get(k); };
+function messaggi(testo, f) {
+  const R = /^[\u200e\u200f]*\[?(\d{1,2})[/.](\d{1,2})[/.](\d{2,4}),? (\d{1,2}[:.]\d\d)(?:[:.]\d\d)?(?:\]| -) (?:([^:\n]{1,60}): )?(.*)$/, m = [];
+  for (const riga of testo.split('\n')) {
+    const x = R.exec(riga); if (x) m.push({ g: Date.UTC(+x[3] < 100 ? 2000 + +x[3] : +x[3], x[2] - 1, +x[1]), h: x[4].replace('.', ':'), chi: x[5] || '', t: x[6] }); else if (m.length) m[m.length - 1].t += '\n' + riga;
+  }
+  if (m.length < 2) return { m: [], testo };
+  for (const x of m) {
+    x.t = x.t.replace(/[\u200e\u200f]/g, '').trimEnd(); if (/\s*<Questo messaggio è stato modificato>$/.test(x.t)) { x.mod = true; x.t = x.t.replace(/\s*<Questo messaggio è stato modificato>$/, ''); }
+    const a = /^(.+?) \(file allegato\)(?:\n([\s\S]*))?$/.exec(x.t) || /^<allegato: (.+?)>(?:\n([\s\S]*))?$/.exec(x.t); if (a) { x.al = a[1].trim(); x.t = a[2] || ''; }
+  }
+  const chi = [...new Set(m.map(x => x.chi).filter(Boolean))], altro = /\bcon (.+?)(?: ?\(\d+\))?\.txt$/i.exec(f.n)?.[1];
+  return { m, chi, io: chi.length === 2 && chi.includes(altro) ? chi.find(c => c !== altro) : '' };
+}
+const parole = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`).replace(/(^|\s)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=[\s.,;:!?]|$)/g, '$1<b>$2</b>').replace(/(^|\s)_([^\s_](?:[^_\n]*[^\s_])?)_(?=[\s.,;:!?]|$)/g, '$1<i>$2</i>');
+const FACCINE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200d\ufe0f\s])+$/u;
+/* le foto e i video che WhatsApp non ha salvato accanto alla chat si dicono in piccolo, insieme quando sono in fila */
+const SENZA = { foto: ['Foto non salvata', 'foto non salvate'], video: ['Video non salvato', 'video non salvati'], adesivo: ['Adesivo non salvato', 'adesivi non salvati'], vocale: ['Vocale non salvato', 'vocali non salvati'], contatto: ['Contatto non salvato', 'contatti non salvati'], documento: ['Documento non salvato', 'documenti non salvati'], media: ['Foto o video non salvati', 'foto o video non salvati'] };
+const genere = n => /\.(jpe?g|png|heic|gif)$/i.test(n) ? 'foto' : /\.webp$/i.test(n) ? 'adesivo' : /\.(mp4|mov|3gp)$/i.test(n) ? 'video' : SUONI.test(n) ? 'vocale' : /\.vcf$/i.test(n) ? 'contatto' : 'documento';
+const giornoLungo = g => { const d = new Date(g); return `${GIORNI[d.getUTCDay()]} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+function chatHtml(c, f) {
+  const servono = new Set(c.m.filter(x => x.al).map(x => x.al.toLowerCase())), nomi = new Map(), qui = madre(f.k);
+  for (const x of file.values()) { const n = x.n.toLowerCase(); if (servono.has(n) && (!nomi.has(n) || madre(x.k) === qui)) nomi.set(n, x); }
+  fotoChat = []; let html = '', giorno = 0, alto = 0, dentroG = ''; const chiudi = () => { if (dentroG) html += `<section class="giorno" data-g="${giorno}" style="contain-intrinsic-size:auto ${Math.round(alto + 46)}px"><div class="data">${giornoLungo(giorno)}</div>${dentroG}</section>`; dentroG = ''; alto = 0; };
+  for (let i = 0; i < c.m.length; i++) {
+    const x = c.m[i]; if (x.g !== giorno) { chiudi(); giorno = x.g; }
+    if (!x.chi) { dentroG += `<div class="messaggio avviso-chat" data-n="${i}">${parole(x.t)}</div>`; alto += 60; continue; }
+    const a = x.al && nomi.get(x.al.toLowerCase()); let corpo = '', cl = x.chi === c.io ? ' mio' : '', manca = '';
+    if (a?.a) { corpo = vocaleHtml(a); alto += 62; }
+    else if (a && !a.c) { corpo = `<button class="foto allegata${a.f ? ' filmato' : ''}" data-i="${fotoChat.push(a) - 1}">${img(a, 1)}${a.f ? `<span class="segno">${SEGNI.via}</span>` : ''}</button>`; alto += 190; }
+    else if (x.al) manca = genere(x.al); else if (/^<Media omessi>$|^(immagine|video|audio|sticker) omess[oa]$/i.test(x.t)) { manca = 'media'; }
+    if (manca) {
+      let n = 1; const uguale = y => y && y.chi === x.chi && y.g === x.g && !x.t.replace(/^<Media omessi>$/, '') && !y.t.replace(/^<Media omessi>$/, '') && (manca === 'media' ? /^<Media omessi>$/.test(y.t) : y.al && !nomi.has(y.al.toLowerCase()) && genere(y.al) === manca);
+      while (uguale(c.m[i + n])) n++; corpo = `<span class="manca">${n > 1 && manca !== 'media' ? n + ' ' + SENZA[manca][1] : SENZA[manca][0]}</span>`; const t = manca === 'media' ? '' : x.t; if (t) corpo += `<p>${parole(t)}</p>`; i += n - 1; alto += t ? 60 : 38;
+    } else if (/^(Hai eliminato questo messaggio|Questo messaggio è stato eliminato|Videochiamata persa|Chiamata vocale persa)\.?$/.test(x.t)) { corpo += `<span class="manca">${esc(x.t.replace(/\.$/, ''))}</span>`; alto += 38; }
+    else if (x.t) { const facce = x.t.length < 16 && FACCINE.test(x.t); corpo += `<p${facce ? ' class="faccine"' : ''}>${parole(x.t)}</p>`; alto += 20 + 22 * x.t.split('\n').reduce((s, r) => s + Math.max(1, Math.ceil(r.length / 33)), 0); }
+    dentroG += `<div class="messaggio${cl}" data-n="${i}"><div class="nuvola${a?.a ? ' voce' : ''}">${c.chi.length > 2 ? `<span class="nome-chi">${esc(x.chi)}</span>` : ''}${corpo}<span class="ora">${x.mod ? 'modificato, ' : ''}${x.h}</span></div></div>`;
+  }
+  chiudi(); return html;
+}
+const segni = () => { try { return JSON.parse(localStorage.getItem('ricordi-segni')) || {}; } catch { return {}; } };
+async function schermataTesto(f) {
+  laChat = null; const nome = senzaCoda(f.n);
+  mostra(`<div class="schermata"><div class="testata dentro"><h1 class="lungo">${esc(nome)}</h1></div><div class="sotto" id="quanti"></div><div id="chat"><div class="lettura"><span class="rotella"></span>La apro</div></div></div>`, f.k);
+  let c; try { c = await leggiChat(f); await pausa(0); } catch { if (dove() === f.k) $('#chat').innerHTML = '<div class="vuoto">Non sono riuscito ad aprirla.<br>Controlla internet e riprova.</div>'; return; }
+  if (dove() !== f.k || !$('#chat')) return; const q = $('#chat');
+  if (!c.m.length) { q.innerHTML = '<div class="testo"></div>'; q.firstChild.textContent = c.testo; return; }
+  const a = new Date(c.m[0].g).getUTCFullYear(), b = new Date(c.m[c.m.length - 1].g).getUTCFullYear();
+  $('#quanti').textContent = `${c.m.length.toLocaleString('it-IT', { useGrouping: 'always' })} messaggi, ${a === b ? 'del ' + a : `dal ${a} al ${b}`}`;
+  $('.testata').insertAdjacentHTML('beforeend', `<div id="barra-chat"><button data-fai="mesi">${SEGNI.calendario}<span></span></button><button data-fai="cerca-chat" aria-label="Cerca nella chat">${SEGNI.cerca}<span>Cerca</span></button></div>`);
+  q.innerHTML = chatHtml(c, f); q.style.setProperty('--testa', $('.testata').offsetHeight + 'px'); laChat = { f, c }; accendi(q); ascolta(q); const s = segni()[f.k]; if (s > 0) vaiMessaggio(s); quiChat();
+}
+const nodo = n => { for (let i = n; i >= 0; i--) { const e = $(`#chat [data-n="${i}"]`); if (e) return e; } for (let i = n; i < laChat.c.m.length; i++) { const e = $(`#chat [data-n="${i}"]`); if (e) return e; } };
+function vaiMessaggio(n, lampo) { const e = nodo(n); if (!e) return; e.scrollIntoView({ block: lampo ? 'center' : 'start' }); requestAnimationFrame(() => e.scrollIntoView({ block: lampo ? 'center' : 'start' })); if (lampo) { e.classList.remove('lampo'); void e.offsetWidth; e.classList.add('lampo'); } }
+/* il segnalibro: il primo messaggio in vista; la chat si riapre sempre da li' */
+function quiChat() {
+  if (!laChat || aperto || dove() !== laChat.f.k) return; const e = document.elementsFromPoint(innerWidth / 2, ($('.testata')?.offsetHeight || 80) + 12).find(x => x.closest?.('.messaggio,.giorno')); if (!e) { if (scrollY < 60) segna(0); return; }
+  const m = e.closest('.messaggio') || e.closest('.giorno').querySelector('.messaggio'); segna(scrollY < 60 ? 0 : +m.dataset.n);
+}
+function segna(n) { const d = new Date(laChat.c.m[n].g), s = segni(); $('#barra-chat span').textContent = `${MESI[d.getUTCMonth()]} ${d.getUTCFullYear()}`; if (s[laChat.f.k] !== n) try { localStorage.setItem('ricordi-segni', JSON.stringify({ ...s, [laChat.f.k]: n })); } catch {} }
+addEventListener('scroll', () => { if (laChat && !attesaSegno) attesaSegno = setTimeout(() => { attesaSegno = 0; quiChat(); }, 250); }, { passive: true });
+function fogliaMesi() {
+  const anni = new Map(); laChat.c.m.forEach((m, i) => { const d = new Date(m.g), a = d.getUTCFullYear(), k = d.getUTCMonth(), q = anni.get(a) || anni.set(a, new Map()).get(a); if (!q.has(k)) q.set(k, i); });
+  foglio(`<h2>Vai al mese</h2>${[...anni].map(([a, q]) => `<h3>${a}</h3><div class="mesi">${[...q].map(([k, i]) => `<button data-vai-a="${i}">${MESI[k]}</button>`).join('')}</div>`).join('')}`);
+  const qui = segni()[laChat.f.k] || 0, b = [...document.querySelectorAll('.mesi button')].filter(x => +x.dataset.vaiA <= qui).pop(); if (b) { b.classList.add('qui'); b.scrollIntoView({ block: 'center' }); }
+}
+function fogliaCerca() {
+  foglio(`<label class="cerca dentro-foglio">${SEGNI.cerca}<input id="campo-chat" type="search" enterkeyhint="search" autocomplete="off" placeholder="Cerca una parola"></label><div id="esito-chat"></div>`); $('.foglio').classList.add('alto');
+  const c = $('#campo-chat'), e = $('#esito-chat'); let t = 0; c.focus();
+  const cerca = () => {
+    const p = piano(c.value.trim()); if (p.length < 2) { e.innerHTML = ''; return; } const l = []; laChat.c.m.forEach((m, i) => { m.p ??= piano(m.t); if (m.p.includes(p)) l.push(i); });
+    e.innerHTML = `<p>${l.length ? l.length === 1 ? '1 messaggio' : l.length.toLocaleString('it-IT') + ' messaggi' + (l.length > 200 ? ', ti mostro i primi 200' : '') : 'Non ho trovato niente.'}</p>` + l.slice(0, 200).map(i => { const m = laChat.c.m[i], o = m.p.indexOf(p), da = Math.max(0, o - 40), d = new Date(m.g); return `<button class="voce" data-vai-a="${i}" data-lampo="1"><span>${da ? '...' : ''}${esc(m.t.slice(da, o))}<b>${esc(m.t.slice(o, o + p.length))}</b>${esc(m.t.slice(o + p.length, o + p.length + 70))}<small>${esc(m.chi)}, ${d.getUTCDate()} ${MESI[d.getUTCMonth()]} ${d.getUTCFullYear()}</small></span></button>`; }).join('');
+  };
+  c.oninput = () => { clearTimeout(t); t = setTimeout(cerca, 180); }; c.onkeydown = x => { if (x.key === 'Enter') { cerca(); c.blur(); } };
+}
+/* le foto da scorrere nella schermata dove si e' */
+const listaQui = () => { const p = dove(); return p === 'cerca' ? trovate : file.get(p)?.c ? fotoChat : fotoDi(p || radice); };
+const esiste = p => !p || p === 'cerca' || cartelle.has(p) || !!file.get(p)?.c || p.endsWith(VOCALI) && suoni.has(p.slice(0, -VOCALI.length));
 
 function benvenuto(nota) {
   $('#pagina').innerHTML = `<div class="benvenuto"><img src="ricordi-512.png" alt=""><h1>Ricordi</h1><p>Le tue foto di Dropbox, una dopo l'altra, a schermo intero.</p>${nota ? `<p class="piccolo">${esc(nota)}</p>` : ''}<button class="pieno" data-fai="collega">Collega Dropbox</button><p class="piccolo">Ricordi le guarda soltanto: non può cancellarle né spostarle.</p></div>`; mettiTasti();
@@ -538,19 +701,24 @@ async function mettiIcona() {
   foglio(`<h2>Metti l'icona sul telefono</h2><ol><li>Tocca i tre puntini del browser, in alto a destra.</li><li>Scegli «Aggiungi a schermata Home» o «Installa app».</li><li>Conferma con Installa.</li></ol>${android ? '<p>Se non trovi la voce, apri prima la pagina in Chrome.</p>' : ''}<div class="fila">${android ? `<a class="chiaro" style="text-decoration:none" href="intent://${QUI.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end">Apri in Chrome</a>` : ''}<button class="pieno" data-fai="chiudi-foglio">Ho capito</button></div>`);
 }
 const AZIONI = {
+  mesi: () => fogliaMesi(), 'cerca-chat': () => fogliaCerca(),
   collega: chiediPermesso, cerca: () => { ricerca = ''; vai('cerca'); }, indietro, esci, menu, icona: mettiIcona, 'chiudi-foglio': chiudiFoglio,
   aggiorna: () => { chiudiFoglio(); guasto = ''; leggiDropbox(); },
   libera: async () => { chiudiFoglio(); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); firma = ''; disegna(true); },
   /* "No" sta dove si e' appena toccato e "Si'" si accende dopo un secondo: due tocchi di fila non scollegano niente */
   scollega: () => { foglio('<h2>Sei sicuro di voler scollegare Dropbox?</h2><p>Ricordi non vedrà più le tue foto e, per riaverle, dovrai ricollegarla da capo. In Dropbox resta tutto com\'è.</p><div class="colonna"><button class="chiaro" data-fai="scollega-si" disabled>Sì, scollega</button><button class="pieno" data-fai="chiudi-foglio">No, resta collegata</button></div>'); const b = $('#velo [data-fai=scollega-si]'); setTimeout(() => b.disabled = false, 1000); },
-  'scollega-si': async () => { chiudiFoglio(); try { await chiama(API + '/2/auth/token/revoke'); } catch {} permesso = null; localStorage.removeItem(POSTO); await scrivi('permesso'); await scrivi('indice'); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); location.replace(QUI); }
+  'scollega-si': async () => { chiudiFoglio(); try { await chiama(API + '/2/auth/token/revoke'); } catch {} permesso = null; localStorage.removeItem(POSTO); localStorage.removeItem('ricordi-segni'); await scrivi('permesso'); await scrivi('indice'); await caches.delete(nomeCassa); await caches.delete(nomeGrandi); location.replace(QUI); }
 };
 document.addEventListener('click', e => {
   const v = $('#velo'); if (e.target === v) return chiudiFoglio();
-  const b = e.target.closest('[data-fai],[data-apri],[data-i]'); if (!b) return;
+  const b = e.target.closest('[data-fai],[data-apri],[data-i],[data-vai],[data-suona],[data-chi],[data-vai-a]'); if (!b) return;
   if (b.dataset.fai) return AZIONI[b.dataset.fai]();
   if (b.dataset.apri) return vai(b.dataset.apri);
-  document.activeElement?.blur?.(); apriVisore(dove() === 'cerca' ? trovate : fotoDi(dove() || radice), +b.dataset.i);
+  if (b.dataset.vai) return vai(b.dataset.vai);
+  if (b.dataset.suona) return suonaVocale(b.closest('.vocale').dataset.v);
+  if (b.dataset.chi !== undefined) return soloDi(b);
+  if (b.dataset.vaiA) { const n = +b.dataset.vaiA, l = b.dataset.lampo; document.activeElement?.blur?.(); chiudiFoglio(); return vaiMessaggio(n, l); }
+  document.activeElement?.blur?.(); lettore.pause(); apriVisore(listaQui(), +b.dataset.i);
 });
 
 /* ---------- visore a schermo intero ---------- */
@@ -730,7 +898,7 @@ let ultimaLettura = Date.now();
   scelte = new Map(await leggi('copertine').catch(() => null) || []);
   riquadro = await leggi('riquadro').catch(() => null);
   const i = await leggi('indice').catch(() => null);
-  if (i) { cartelle = new Map(i.cartelle.map(c => [c.k, c])); file = new Map(i.file.filter(f => veroFile(f.n)).map(f => { if (f.x) f.f = true; return [f.k, f]; })); cursore = i.cursore; completo = i.completo; riassumi(); }
-  const foto = riprendiPosto(); if (dove() && dove() !== 'cerca' && !cartelle.has(dove())) history.replaceState(null, '', QUI);
+  if (i) { cartelle = new Map(i.cartelle.map(c => [c.k, c])); file = new Map(i.file.filter(f => veroFile(f.n)).map(f => { if (f.x) f.f = true; return [f.k, f]; })); cursore = i.v === 2 ? i.cursore : null; completo = i.completo; riassumi(); }
+  const foto = riprendiPosto(); if (!esiste(dove())) history.replaceState(null, '', QUI);
   disegna(); riapriFoto(foto); leggiDropbox(); setTimeout(sfoltisci, 8000);
 })();

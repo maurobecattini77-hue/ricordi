@@ -108,3 +108,42 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 #tasti .tondo:active{background:#F1E6F7}#tasti.scuri .tondo:active{background:rgba(24,16,32,.75)}
 #detto{position:fixed;left:50%;bottom:calc(var(--giu) + 26px);transform:translateX(-50%);z-index:40;background:var(--scheda);color:var(--testo);border-radius:24px;padding:13px 22px;width:max-content;max-width:calc(100vw - 32px);text-align:center;text-wrap:balance;box-shadow:0 4px 20px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
 #detto.vedi{opacity:1}
+/* vocali e chat */
+.righe{display:grid;gap:10px;margin:0 0 20px}
+.riga{display:flex;align-items:center;gap:14px;width:100%;background:var(--scheda);border-radius:18px;padding:14px 16px;font-size:17px;box-shadow:0 2px 9px rgba(90,60,40,.12)}
+.riga svg{color:var(--viola);flex:none}.riga span{min-width:0;overflow-wrap:anywhere}.riga small{display:block;color:var(--piano);font-size:14px}
+.vocale{display:flex;align-items:center;gap:12px;min-width:0}
+#voci .vocale{background:var(--scheda);border-radius:18px;padding:10px 14px 10px 10px;margin-bottom:8px;box-shadow:0 1px 6px rgba(90,60,40,.1);content-visibility:auto;contain-intrinsic-size:auto 64px}
+#voci .vocale.attivo{box-shadow:0 0 0 2px var(--viola)}
+.suona{width:44px;height:44px;border-radius:50%;background:var(--viola);color:#fff;display:grid;place-items:center;flex:none;touch-action:manipulation}
+.suona svg{width:22px;height:22px;fill:currentColor;stroke:none}
+.vocale .mezzo{flex:1;min-width:0}.vocale .di{display:flex;gap:0;font-size:15px;line-height:1.25;white-space:pre}.vocale .di b{margin-left:auto;font-weight:500;color:var(--viola)}.vocale.mio .di b{color:#B5512F}
+.vocale .durata{min-width:38px;text-align:right;font-size:14px;color:var(--piano);font-variant-numeric:tabular-nums;flex:none}
+.vocale input{--a:0;-webkit-appearance:none;appearance:none;display:block;width:100%;height:26px;background:none;margin:0;touch-action:pan-y}
+.vocale input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(var(--viola),var(--viola)) 0/calc(var(--a)*100%) 100% no-repeat #DDD0E6}
+.vocale input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--viola)}
+#chi{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}#chi:empty{display:none}
+.scelta-chi{background:var(--scheda);border-radius:20px;padding:9px 16px;box-shadow:0 1px 5px rgba(90,60,40,.12)}.scelta-chi.si{background:var(--viola);color:#fff}
+#chat{--testa:130px;padding-bottom:10px;-webkit-user-select:text;user-select:text}
+.giorno{content-visibility:auto;margin:0 -16px;padding:0 16px}
+.data{width:max-content;margin:0 auto;padding:12px 0 8px;color:var(--piano);font-size:14px}
+.messaggio{display:flex;padding:3px 0;scroll-margin:calc(var(--testa) + 4px) 0 20px}.messaggio.mio{justify-content:flex-end}
+.nuvola{max-width:min(84%,560px);background:var(--scheda);border-radius:4px 18px 18px 18px;padding:8px 13px 7px;box-shadow:0 1px 3px rgba(90,60,40,.12);overflow-wrap:anywhere;min-width:0}
+.mio .nuvola{background:#E9DDF6;border-radius:18px 4px 18px 18px}
+.nuvola.voce{width:min(84%,360px)}
+.nuvola p{white-space:pre-wrap;line-height:1.38}.nuvola p.faccine{font-size:30px;line-height:1.25}.nuvola a{color:#4B3BB0;text-decoration:none;overflow-wrap:anywhere}.nuvola b{font-weight:600}
+.nuvola .ora{display:block;text-align:right;font-size:12px;color:#75668A;margin-top:1px}
+.nuvola .nome-chi{display:block;font-size:13px;font-weight:500;color:var(--viola)}
+.nuvola .manca{color:#75668A;font-size:14px}
+.nuvola .allegata{width:220px;max-width:100%;aspect-ratio:4/3;border-radius:12px;margin:2px 0 4px}
+.avviso-chat{justify-content:center;text-align:center;color:var(--piano);font-size:13px;padding:6px 20px}
+.lampo .nuvola{animation:lampo 1.8s ease-out}@keyframes lampo{0%,45%{box-shadow:0 0 0 3px var(--corallo)}100%{box-shadow:0 0 0 3px transparent}}
+.testata:has(#barra-chat){flex-wrap:wrap;row-gap:12px}.testata:has(#barra-chat) h1{min-height:46px;display:grid;align-content:center}
+#barra-chat{display:flex;gap:8px;flex:none;width:calc(100% + 58px);margin-left:-58px}.app #barra-chat{width:calc(100% + 116px)}
+#barra-chat button{display:flex;align-items:center;justify-content:center;gap:9px;flex:1;height:42px;padding:0 14px;border-radius:21px;background:var(--scheda);color:var(--viola);font-weight:500;box-shadow:0 1px 5px rgba(90,60,40,.12);white-space:nowrap}
+#barra-chat button:first-child{flex:1.6}#barra-chat svg{width:20px;height:20px}
+@media (orientation:landscape) and (max-height:500px){.testata:has(#barra-chat){flex-wrap:nowrap}#barra-chat,.app #barra-chat{width:auto;margin:0}}
+.foglio h3{font:500 15px/1.3 Roboto,system-ui,sans-serif;color:var(--piano);margin:14px 0 8px}
+.mesi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mesi button{background:#F4ECF9;color:var(--viola);border-radius:14px;padding:12px 4px;text-align:center;font-size:15px}.mesi button.qui{background:var(--viola);color:#fff}
+.foglio.alto{height:min(620px,calc(100dvh - 32px))}.cerca.dentro-foglio{background:#F4ECF9;box-shadow:none;margin-bottom:12px}.foglio .voce b{font-weight:600;color:var(--corallo)}
+.testo{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;-webkit-user-select:text;user-select:text;padding-bottom:30px}
