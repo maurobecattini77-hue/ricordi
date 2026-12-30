@@ -561,6 +561,7 @@ function messaggi(testo, f) {
   for (const x of m) {
     x.t = x.t.replace(/[\u200e\u200f]/g, '').trimEnd(); if (/\s*<Questo messaggio è stato modificato>$/.test(x.t)) { x.mod = true; x.t = x.t.replace(/\s*<Questo messaggio è stato modificato>$/, ''); }
     const a = /^(.+?) \(file allegato\)(?:\n([\s\S]*))?$/.exec(x.t) || /^<allegato: (.+?)>(?:\n([\s\S]*))?$/.exec(x.t); if (a) { x.al = a[1].trim(); x.t = a[2] || ''; }
+    const o = /^(?:<Media omessi>|(?:immagine|video|audio|sticker) omess[oa])(?:\n([\s\S]*))?$/i.exec(x.t); if (o && !a) { x.om = true; x.t = o[1] || ''; }
   }
   const chi = [...new Set(m.map(x => x.chi).filter(Boolean))], altro = /\bcon (.+?)(?: ?\(\d+\))?\.txt$/i.exec(f.n)?.[1];
   return { m, chi, io: chi.length === 2 && chi.includes(altro) ? chi.find(c => c !== altro) : '' };
@@ -568,7 +569,7 @@ function messaggi(testo, f) {
 const parole = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`).replace(/(^|\s)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=[\s.,;:!?]|$)/g, '$1<b>$2</b>').replace(/(^|\s)_([^\s_](?:[^_\n]*[^\s_])?)_(?=[\s.,;:!?]|$)/g, '$1<i>$2</i>');
 const FACCINE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200d\ufe0f\s])+$/u;
 /* le foto e i video che WhatsApp non ha salvato accanto alla chat si dicono in piccolo, insieme quando sono in fila */
-const SENZA = { foto: ['Foto non salvata', 'foto non salvate'], video: ['Video non salvato', 'video non salvati'], adesivo: ['Adesivo non salvato', 'adesivi non salvati'], vocale: ['Vocale non salvato', 'vocali non salvati'], contatto: ['Contatto non salvato', 'contatti non salvati'], documento: ['Documento non salvato', 'documenti non salvati'], media: ['Foto o video non salvati', 'foto o video non salvati'] };
+const SENZA = { foto: ['Foto non salvata', 'foto non salvate'], video: ['Video non salvato', 'video non salvati'], adesivo: ['Adesivo non salvato', 'adesivi non salvati'], vocale: ['Vocale non salvato', 'vocali non salvati'], contatto: ['Contatto non salvato', 'contatti non salvati'], documento: ['Documento non salvato', 'documenti non salvati'], media: ['Foto o video non salvato', 'foto o video non salvati'], niente: ['Messaggio non salvato', 'messaggi non salvati'] };
 const genere = n => /\.(jpe?g|png|heic|gif)$/i.test(n) ? 'foto' : /\.webp$/i.test(n) ? 'adesivo' : /\.(mp4|mov|3gp)$/i.test(n) ? 'video' : SUONI.test(n) ? 'vocale' : /\.vcf$/i.test(n) ? 'contatto' : 'documento';
 const giornoLungo = g => { const d = new Date(g); return `${GIORNI[d.getUTCDay()]} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 function chatHtml(c, f) {
@@ -581,10 +582,10 @@ function chatHtml(c, f) {
     const a = x.al && nomi.get(x.al.toLowerCase()); let corpo = '', cl = x.chi === c.io ? ' mio' : '', manca = '';
     if (a?.a) { corpo = vocaleHtml(a); alto += 62; }
     else if (a && !a.c) { corpo = `<button class="foto allegata${a.f ? ' filmato' : ''}" data-i="${fotoChat.push(a) - 1}">${img(a, 1)}${a.f ? `<span class="segno">${SEGNI.via}</span>` : ''}</button>`; alto += 190; }
-    else if (x.al) manca = genere(x.al); else if (/^<Media omessi>$|^(immagine|video|audio|sticker) omess[oa]$/i.test(x.t)) { manca = 'media'; }
+    else if (x.al) manca = genere(x.al); else if (x.om) manca = /\.(pdf|docx?|xlsx?|pptx?|zip)$/i.test(x.t) ? 'documento' : 'media'; else if (!x.t) manca = 'niente';
     if (manca) {
-      let n = 1; const uguale = y => y && y.chi === x.chi && y.g === x.g && !x.t.replace(/^<Media omessi>$/, '') && !y.t.replace(/^<Media omessi>$/, '') && (manca === 'media' ? /^<Media omessi>$/.test(y.t) : y.al && !nomi.has(y.al.toLowerCase()) && genere(y.al) === manca);
-      while (uguale(c.m[i + n])) n++; corpo = `<span class="manca">${n > 1 && manca !== 'media' ? n + ' ' + SENZA[manca][1] : SENZA[manca][0]}</span>`; const t = manca === 'media' ? '' : x.t; if (t) corpo += `<p>${parole(t)}</p>`; i += n - 1; alto += t ? 60 : 38;
+      let n = 1; const uguale = y => y && y.chi === x.chi && y.g === x.g && !x.t && !y.t && (manca === 'media' ? y.om : manca === 'niente' ? !y.al && !y.om : y.al && !nomi.has(y.al.toLowerCase()) && genere(y.al) === manca);
+      while (uguale(c.m[i + n])) n++; corpo = `<span class="manca">${n > 1 ? n + ' ' + SENZA[manca][1] : SENZA[manca][0]}</span>`; if (x.t) corpo += `<p>${parole(x.t)}</p>`; i += n - 1; alto += x.t ? 60 : 38;
     } else if (/^(Hai eliminato questo messaggio|Questo messaggio è stato eliminato|Videochiamata persa|Chiamata vocale persa)\.?$/.test(x.t)) { corpo += `<span class="manca">${esc(x.t.replace(/\.$/, ''))}</span>`; alto += 38; }
     else if (x.t) { const facce = x.t.length < 16 && FACCINE.test(x.t); corpo += `<p${facce ? ' class="faccine"' : ''}>${parole(x.t)}</p>`; alto += 20 + 22 * x.t.split('\n').reduce((s, r) => s + Math.max(1, Math.ceil(r.length / 33)), 0); }
     dentroG += `<div class="messaggio${cl}" data-n="${i}"><div class="nuvola${a?.a ? ' voce' : ''}">${c.chi.length > 2 ? `<span class="nome-chi">${esc(x.chi)}</span>` : ''}${corpo}<span class="ora">${x.mod ? 'modificato, ' : ''}${x.h}</span></div></div>`;
