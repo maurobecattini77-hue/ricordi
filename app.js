@@ -281,6 +281,7 @@ function riprendiPassi() {
 const tasti = document.createElement('div'); tasti.id = 'tasti';
 tasti.innerHTML = `<button class="tondo" data-fai="indietro" aria-label="Indietro" hidden>${SEGNI.indietro}</button><button class="tondo" data-fai="esci" aria-label="Chiudi Ricordi"${giaApp ? '' : ' hidden'}>${SEGNI.chiudi}</button>`;
 document.body.append(tasti); document.body.classList.toggle('app', giaApp); $('#chiudi')?.remove();
+addEventListener('scroll', () => document.body.classList.toggle('scorsa', scrollY > 4), { passive: true });
 function mettiTasti() { tasti.firstChild.hidden = !aperto && !(permesso && dove()); tasti.classList.toggle('scuri', aperto); }
 function esci() {
   window.close(); if (window.closed) return;
@@ -344,7 +345,7 @@ function schermataCasa(stessa) {
 const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}">${SEGNI.via}</button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
 function schermataCartella(c, stessa) {
   const sotto = cartelleDi(c.k), l = fotoDi(c.k), d = periodo(c.k), n = riassunto.get(c.k)?.n || 0, dv = percorso(c.k), v = vecchi.get(c.k) || 0;
-  mostra(`<div class="schermata"><div class="testata dentro"><h1>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? quante(n) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${v ? `<div class="vuoto">${v === 1 ? 'Qui c\'è anche un video in un formato vecchio' : `Qui ci sono anche ${v} video in un formato vecchio`}, che il telefono non apre.</div>` : ''}${!n && !v && !sotto.length && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
+  mostra(`<div class="schermata"><div class="testata dentro"><h1${c.n.length > 36 ? ' class="lungo"' : ''}>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? quante(n) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${v ? `<div class="vuoto">${v === 1 ? 'Qui c\'è anche un video in un formato vecchio' : `Qui ci sono anche ${v} video in un formato vecchio`}, che il telefono non apre.</div>` : ''}${!n && !v && !sotto.length && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
 }
 let ricerca = '', trovate = [], cercato = '', attesaCerca = 0;
 const piano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -495,7 +496,7 @@ function spegniVisore() {
   if (!aperto) return; aperto = false; visore.hidden = true; nastro.innerHTML = ''; quadri.clear(); voglio([]); document.body.style.overflow = ''; mettiTasti();
   veglia?.release().catch(() => {}); veglia = null;
   mioPieno = false; if (document.fullscreenElement) uscita = document.exitFullscreen().catch(() => {});
-  const b = document.querySelector(`#pagina [data-i="${ora}"]`); if (b) { const r = b.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight) b.scrollIntoView({ block: 'center' }); }
+  const b = document.querySelector(`#pagina [data-i="${ora}"]`); if (b) { const r = b.getBoundingClientRect(); if (r.top < ($('.testata')?.offsetHeight || 70) || r.bottom > innerHeight) b.scrollIntoView({ block: 'center' }); }
 }
 const chiudiVisore = () => { if (!aperto) return; if (!foglioSopra) return torna(); foglioSopra = false; $('#velo').hidden = true; torna(2); };
 function gira(d) { const n = ora + d; if (n < 0 || n >= lista.length) return sistema(0, 200); verso = d; ora = n; sistema(0, 230); $('#sopra').classList.remove('vedi'); prossime(); }
