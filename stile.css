@@ -152,3 +152,22 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .mesi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mesi button{background:#F4ECF9;color:var(--viola);border-radius:14px;padding:12px 4px;text-align:center;font-size:15px}.mesi button.qui{background:var(--viola);color:#fff}
 .foglio.alto{height:min(620px,calc(100dvh - 32px))}.cerca.dentro-foglio{background:#F4ECF9;box-shadow:none;margin-bottom:12px}.foglio .voce b{font-weight:600;color:var(--corallo)}
 .testo{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;-webkit-user-select:text;user-select:text;padding-bottom:30px}
+/* scegliere piu' foto */
+.capo{display:flex;align-items:center;justify-content:space-between;gap:12px}div.capo:not(.sotto){margin:26px 0 12px}.capo h2{margin:0}
+.scegli{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto;height:40px;padding:0 15px 0 12px;border-radius:20px;background:var(--scheda);color:var(--viola);font-size:15px;font-weight:500;box-shadow:0 1px 5px rgba(90,60,40,.12)}.scegli svg{width:21px;height:21px}.scegli:active{background:#F1E6F7}
+#scelta-su,#scelta-giu{position:fixed;left:0;right:0;z-index:15}
+#scelta-su{top:0;display:flex;align-items:center;gap:12px;background:var(--carta);padding:calc(var(--su) + var(--alto)) calc(var(--lato) + var(--dx)) 10px calc(var(--lato) + var(--sx) + 58px)}.scorsa #scelta-su{box-shadow:0 3px 12px rgba(90,60,40,.16)}
+#scelta-su div{flex:1;min-width:0;font:500 25px/1.12 Fraunces,Georgia,serif;letter-spacing:-.01em}
+#scelta-su button{flex:none;height:42px;padding:0 18px;border-radius:21px;background:var(--scheda);color:var(--viola);font-weight:500;box-shadow:0 1px 5px rgba(90,60,40,.12)}#scelta-su button:active{background:#F1E6F7}
+#scelta-giu{left:calc(var(--sx) + 16px);right:calc(var(--dx) + 16px);bottom:calc(var(--giu) + 14px);max-width:440px;margin:0 auto;background:var(--scheda);border-radius:24px;padding:6px;box-shadow:0 4px 22px rgba(60,36,70,.3)}
+#scelta-giu p{white-space:pre-line;text-align:center;text-wrap:balance;color:#5F4E74;font-size:15px;line-height:1.35;padding:9px 12px 5px}#scelta-giu p:empty{display:none}
+#scelta-giu>div{display:flex}#scelta-giu>div button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 6px;border-radius:18px;font-size:15px;font-weight:500;color:var(--viola);text-align:center}
+#scelta-giu small{font-size:13px;font-weight:400;color:var(--piano);line-height:1.2}#scelta-giu small:empty{display:none}#scelta-giu button:active{background:#F1E6F7}#scelta-giu button:disabled{opacity:.38;background:none}
+.scegliendo .schermata{padding-bottom:calc(150px + var(--giu))}.scegliendo .scegli{visibility:hidden}.scegliendo :is(.griglia-cartelle,.righe,.grande,.avviso,button.cerca){opacity:.4;pointer-events:none}
+.foto img{transition:opacity .22s,transform .16s,border-radius .16s}.scegliendo .foto{touch-action:pan-y}.foto.presa{background:#E4D5F2}.foto.presa img{transform:scale(.84);border-radius:10px}
+.scegliendo .griglia-foto .foto::after{content:'';position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;background:rgba(24,16,32,.34);box-shadow:inset 0 0 0 2px #fff;z-index:1}
+.scegliendo .griglia-foto .foto.presa::after{background:var(--viola)}
+.scegliendo .griglia-foto .foto.presa::before{content:'';position:absolute;top:12px;right:14.5px;width:6px;height:11px;border:solid #fff;border-width:0 2.4px 2.4px 0;transform:rotate(43deg);z-index:2}
+#tasti #presa{margin-left:auto;color:rgba(255,255,255,.55)}#tasti.scuri #presa.si{background:var(--viola);color:#fff;box-shadow:inset 0 0 0 2px #fff}
+#manda+#tante{padding-top:12px}#tante{border-bottom:0!important}#tante+h2{margin-top:12px}#tante+.fila{margin-top:8px}
+@media (orientation:landscape) and (max-height:500px){#tante{padding:7px 4px!important}#tante+h2{margin:8px 0 2px;font-size:20px}#scelta-giu{max-width:560px}#scelta-giu>div button{flex-direction:row;justify-content:center;gap:9px;padding:9px 10px;white-space:nowrap}.scegliendo .schermata{padding-bottom:90px}}

@@ -27,6 +27,9 @@ const SEGNI = {
   calendario: '<svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3v4M15.5 3v4"/></svg>',
   aggiorna: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>',
   telefono: '<svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  copia: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 6.5v8.5M8.8 12l3.2 3.2 3.2-3.2"/></svg>',
+  tante: '<svg viewBox="0 0 24 24"><path d="M7.5 3.5H18A2.5 2.5 0 0 1 20.5 6v10.5"/><rect x="3.5" y="7" width="13.5" height="13.5" rx="2.5"/><path d="M7 13.8l2.4 2.4 4.2-4.6"/></svg>',
+  spunta: '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.3 4.3 8.7-9.3"/></svg>',
   spazio: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
   riquadro: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="9.5" rx="2" fill="currentColor"/><rect x="3.5" y="16.5" width="7" height="4" rx="1.2"/><rect x="13.5" y="16.5" width="7" height="4" rx="1.2"/></svg>',
   senza: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="7" height="6.5" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="1.4"/></svg>',
@@ -337,7 +340,7 @@ let passi = [], guardiano = null;
 const POSTO = 'ricordi-posto', TIENE = 3 * 3600e3;
 function salvaPosto() {
   if (!PROPRIO || !permesso || !$('#pagina .schermata')) return;
-  try { if (!history.state) history.replaceState({ casa: true }, ''); localStorage.setItem(POSTO, JSON.stringify({ t: Date.now(), passi, s: history.state, u: location.href, qui: scrollY, y: [...altezze], ricerca, foto: aperto ? lista[ora]?.id : '' })); } catch {}
+  try { if (!history.state) history.replaceState({ casa: true }, ''); localStorage.setItem(POSTO, JSON.stringify({ t: Date.now(), passi, s: history.state, u: location.href, qui: scrollY, y: [...altezze], ricerca, foto: aperto ? lista[ora]?.id : '', prese: scegliendo ? [...prese.keys()] : null })); } catch {}
 }
 function avanti(stato, url) {
   if (!PROPRIO) return history.pushState({ ...stato, n: (history.state?.n || 0) + 1 }, '', url);
@@ -359,18 +362,22 @@ function riprendiPosto() {
   if (!PROPRIO) return ''; let p = null; try { p = JSON.parse(localStorage.getItem(POSTO)); } catch {}
   if (!(history.state || location.hash) || p && !(Date.now() - p.t < TIENE)) { p = null; history.replaceState(null, '', QUI); }
   if (p) { passi = p.passi || []; history.replaceState(p.s, '', p.u); altezze = new Map(p.y); ricerca = p.ricerca || ''; }
-  while (history.state?.visore && passi.length) { const x = passi.pop(); history.replaceState(x.s, '', x.u); }
+  while ((history.state?.visore || history.state?.scelta) && passi.length) { const x = passi.pop(); history.replaceState(x.s, '', x.u); }
   if (!esiste(dove())) { history.replaceState(null, '', QUI); p = null; }
   if (!dove()) passi = []; else if (!passi.length) passi = [{ s: null, u: QUI }];
-  if (p) altezze.set(dove(), p.qui); guardia(); return p?.foto || '';
+  if (p) altezze.set(dove(), p.qui); guardia(); presePrima = p?.prese; return p?.foto || '';
 }
 function riapriFoto(id) { const l = listaQui(), i = id ? l.findIndex(f => f.id === id) : -1; if (i >= 0) apriVisore(l, i); }
 /* i due pulsanti sempre in vista: indietro a sinistra, chiudi l'app a destra */
 const tasti = document.createElement('div'); tasti.id = 'tasti';
-tasti.innerHTML = `<button class="tondo" data-fai="indietro" aria-label="Indietro" hidden>${SEGNI.indietro}</button><button class="tondo" data-fai="esci" aria-label="Chiudi Ricordi"${giaApp ? '' : ' hidden'}>${SEGNI.chiudi}</button>`;
+tasti.innerHTML = `<button class="tondo" data-fai="indietro" aria-label="Indietro" hidden>${SEGNI.indietro}</button><button class="tondo" data-fai="esci" aria-label="Chiudi Ricordi"${giaApp ? '' : ' hidden'}>${SEGNI.chiudi}</button><button class="tondo" id="presa" data-fai="presa" hidden>${SEGNI.spunta}</button>`;
 document.body.append(tasti); document.body.classList.toggle('app', giaApp); $('#chiudi')?.remove();
 addEventListener('scroll', () => document.body.classList.toggle('scorsa', scrollY > 4), { passive: true });
-function mettiTasti() { tasti.firstChild.hidden = !aperto && !(permesso && dove()); tasti.classList.toggle('scuri', aperto); $('meta[name=theme-color]').content = aperto ? '#000000' : '#FFF6EA'; }
+function mettiTasti() {
+  const a = tasti.firstChild, annulla = scegliendo && !aperto; a.hidden = !aperto && !scegliendo && !(permesso && dove());
+  if (a.annulla !== annulla) { a.annulla = annulla; a.innerHTML = annulla ? SEGNI.chiudi : SEGNI.indietro; a.setAttribute('aria-label', annulla ? 'Annulla la scelta' : 'Indietro'); }
+  a.nextSibling.hidden = !giaApp || scegliendo; segnaPresa(); tasti.classList.toggle('scuri', aperto); $('meta[name=theme-color]').content = aperto ? '#000000' : '#FFF6EA';
+}
 function esci() {
   window.close(); if (window.closed) return;
   /* qui si arriva solo se la storia del browser ha gia' altre pagine, per esempio subito dopo aver collegato Dropbox */
@@ -406,7 +413,7 @@ function avvisoIcona() {
 function mostra(html, chiave, stessa) {
   const y = stessa ? scrollY : altezze.get(chiave) || 0; if (!stessa) { fermaVocale(); laChat = null; } udito.disconnect();
   vedetta.disconnect(); $('#pagina').innerHTML = html;
-  accendi($('#pagina')); scrollTo(0, y); mettiTasti();
+  accendi($('#pagina')); scrollTo(0, y); mettiTasti(); segnaPrese();
 }
 function accendi(dove) { for (const i of dove.querySelectorAll('img[data-f]')) { const f = file.get(i.dataset.f), u = f && piccole.get(f.id + f.r + (i.dataset.m ? 'm' : '')); if (u) { i.classList.add('pronta'); i.src = u; } if (!u || i.dataset.m === '2') vedetta.observe(i); } }
 function disegna(stessa) {
@@ -422,13 +429,14 @@ function schermataCasa(stessa) {
   if (riquadro === undefined && completo) primoRiquadro();
   const tutte = cartelleDi(radice), sciolte = fotoDi(radice), k = nelRiquadro(), r = riassunto.get(k), inn = k && percorso(k), d = k && !figli.has(k) && periodo(k);
   const grande = k ? `<button class="grande" data-apri="${esc(k)}">${r?.cop ? img(r.cop, 2) : SEGNI.cartella}<span class="fascia">${inn ? `<span class="quante">in ${esc(inn)}</span>` : ''}<span class="nome-grande">${esc(nomeCartella(k))}</span><span class="quante">${r ? conta(r) : 'Nessuna foto'}${d ? ', ' + d : ''}</span></span></button>` : '';
-  mostra(`<div class="schermata"><div class="testata"><img src="ricordi-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grande}${tutte.length ? `${grande && '<h2>Tutte le cartelle</h2>'}<div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<h2>Altre foto</h2>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
+  mostra(`<div class="schermata"><div class="testata"><img src="ricordi-192.png" alt=""><h1>Ricordi</h1><button class="tondo" data-fai="menu" aria-label="Altro">${SEGNI.altro}</button></div><button class="cerca" data-fai="cerca">${SEGNI.cerca}<span>Cerca una cartella o un mese</span></button>${avvisoIcona()}<div id="stato">${statoHtml()}</div>${grande}${tutte.length ? `${grande && '<h2>Tutte le cartelle</h2>'}<div class="griglia-cartelle">${tutte.map(c => schedaCartella(c)).join('')}</div>` : ''}${sciolte.length ? `<div class="capo"><h2>Altre foto</h2>${SCEGLI}</div>${grigliaFoto(sciolte)}` : ''}</div>`, '', stessa);
 }
+const SCEGLI = `<button class="scegli" data-fai="scegli">${SEGNI.tante}Seleziona</button>`;
 const grigliaFoto = l => `<div class="griglia-foto">${l.map((f, i) => f.f ? `<button class="foto filmato" data-i="${i}" aria-label="Video">${img(f)}<span class="segno">${SEGNI.via}</span></button>` : `<button class="foto" data-i="${i}">${img(f)}</button>`).join('')}</div>`;
 function schermataCartella(c, stessa) {
   const righe = (testi.get(c.k) || []).slice().sort((a, b) => /whatsapp|chat/i.test(b.n) - /whatsapp|chat/i.test(a.n) || ordine.compare(a.n, b.n)).map(f => `<button class="riga" data-vai="${esc(f.k)}">${SEGNI.chat}<span>${/whatsapp|chat/i.test(f.n) ? 'Leggi la chat' : 'Leggi il testo'}<small>${esc(senzaCoda(f.n))}</small></span></button>`).join('') + (suoni.has(c.k) ? `<button class="riga" data-vai="${esc(c.k + VOCALI)}">${SEGNI.voce}<span>${/ vocal/.test(contaVoci(c.k)) ? 'Ascolta i vocali' : 'Ascolta gli audio'}<small>${contaVoci(c.k)}</small></span></button>` : '');
   const sotto = cartelleDi(c.k), l = fotoDi(c.k), d = periodo(c.k), n = riassunto.get(c.k)?.n || 0, dv = percorso(c.k);
-  mostra(`<div class="schermata"><div class="testata dentro"><h1${c.n.length > 36 ? ' class="lungo"' : ''}>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto">${[n ? conta(riassunto.get(c.k)) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${righe && `<div class="righe">${righe}</div>`}${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? grigliaFoto(l) : ''}${!n && !sotto.length && !righe && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
+  mostra(`<div class="schermata"><div class="testata dentro"><h1${c.n.length > 36 ? ' class="lungo"' : ''}>${esc(c.n)}</h1></div>${n || dv ? `<div class="sotto${l.length && !sotto.length ? ' capo' : ''}"><div>${[n ? conta(riassunto.get(c.k)) : '', d && !sotto.length ? d : ''].filter(Boolean).join(', ')}${dv ? `<span>in ${esc(dv)}</span>` : ''}</div>${l.length && !sotto.length ? SCEGLI : ''}</div>` : ''}<div id="stato">${n || completo ? '' : statoHtml()}</div>${righe && `<div class="righe">${righe}</div>`}${sotto.length ? `<div class="griglia-cartelle" style="margin-bottom:22px">${sotto.map(c => schedaCartella(c)).join('')}</div>` : ''}${l.length ? (sotto.length ? `<div class="capo">${SCEGLI}</div>` : '') + grigliaFoto(l) : ''}${!n && !sotto.length && !righe && completo ? '<div class="vuoto">Qui non ci sono foto.</div>' : ''}</div>`, c.k, stessa);
 }
 let ricerca = '', trovate = [], cercato = '', attesaCerca = 0;
 const piano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -463,7 +471,7 @@ function trovateHtml() {
   const { cart, foto, parole } = trova(), MAX = 900; trovate = foto.slice(-MAX);
   if (!parole.length) return '<div class="vuoto">Scrivi il nome di una cartella<br>oppure una data, per esempio agosto 2019.</div>';
   if (!cart.length && !foto.length) return `<div class="vuoto">${completo ? 'Non ho trovato niente.' : 'Per ora niente: sto ancora leggendo le cartelle.'}</div>`;
-  return (cart.length ? `<h2>${cart.length === 1 ? '1 cartella' : cart.length + ' cartelle'}</h2><div class="griglia-cartelle">${cart.slice(0, 80).map(c => schedaCartella(c, true)).join('')}</div>` : '') + (foto.length ? `<h2>${quante(foto.length)}${foto.length > MAX ? ', ti mostro le ultime ' + MAX : ''}</h2>${grigliaFoto(trovate)}` : '');
+  return (cart.length ? `<h2>${cart.length === 1 ? '1 cartella' : cart.length + ' cartelle'}</h2><div class="griglia-cartelle">${cart.slice(0, 80).map(c => schedaCartella(c, true)).join('')}</div>` : '') + (foto.length ? `<div class="capo"><h2>${quante(foto.length)}${foto.length > MAX ? ', ti mostro le ultime ' + MAX : ''}</h2>${SCEGLI}</div>${grigliaFoto(trovate)}` : '');
 }
 function schermataCerca() {
   cercato = ricerca + cartelle.size + '-' + file.size;
@@ -474,7 +482,7 @@ function schermataCerca() {
 }
 function disegnaTrovate() {
   const t = $('#trovate'), f = ricerca + cartelle.size + '-' + file.size; if (!t || aperto || f === cercato) return; cercato = f;
-  t.innerHTML = trovateHtml(); accendi(t);
+  t.innerHTML = trovateHtml(); accendi(t); segnaPrese();
 }
 function vai(p) { altezze.set(dove(), scrollY); if (p !== 'cerca') altezze.delete(p); avanti({ dentro: true }, p ? '#' + encodeURIComponent(p) : QUI); firma = ''; disegna(); if (cartelle.has(p)) leggiCartella(p); }
 const indietro = () => aperto ? chiudiVisore() : history.state?.dentro ? torna() : (history.replaceState(null, '', QUI), firma = '', disegna());
@@ -686,14 +694,117 @@ function accendiManda(f) {
 }
 /* dito tenuto premuto su una foto, in una cartella o a schermo intero */
 function scegliCopertina(f = lista[ora]) {
-  if (!f || f.a || f.c) return; const l = f.f ? [] : cartelleSopra(f), manda = siManda(f); if (!l.length && !manda) return;
+  if (!f || f.a || f.c || scegliendo) return; const l = f.f ? [] : cartelleSopra(f), manda = siManda(f); if (!l.length && !manda) return;
   $('#sopra').classList.remove('vedi'); navigator.vibrate?.(18);
-  foglio((manda ? rigaManda(f) : '') + (l.length ? '<h2>Usa come copertina</h2>' : '') + `${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
+  foglio((manda ? rigaManda(f) : '') + ($('#pagina .griglia-foto') ? `<button class="voce" id="tante">${SEGNI.tante}<span>Scegli più foto</span></button>` : '') + (l.length ? '<h2>Usa come copertina</h2>' : '') + `${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
   if (aperto) { foglioSopra = true; avanti({ dentro: true, visore: true, foglio: true }, location.href); }
-  accendiManda(f);
+  accendiManda(f); if ($('#tante')) $('#tante').onclick = () => { if (aperto) { poi = () => iniziaScelta([f]); return chiudiVisore(); } chiudiFoglio(); iniziaScelta([f]); };
   const v = $('#velo'); v.firstChild.classList.add('scelta'); for (const i of v.querySelectorAll('img[data-f]')) metteFoto(i);
   for (const b of v.querySelectorAll('[data-copri]')) b.onclick = () => { if ($('#velo').hidden) return; chiudiFoglio(); mettiCopertina(f, l[+b.dataset.copri], +b.dataset.copri + 1); };
 }
+/* ---------- scegliere piu' foto ----------
+   Si condividono insieme (Chrome ne passa al massimo 10, e 50 MB, per volta: oltre partono a gruppi) o si copiano nel telefono, intere come sono in Dropbox.
+   Quelle partite escono dalla scelta: se qualcosa si ferma, restano scelte solo quelle che mancano */
+let scegliendo = false, prese = new Map(), presePrima = null, lavoro = null, avviso = '', attesaPronte = 0, stesa = null, poi = null; const pronte = new Map(), nonVa = new Set();
+const barraSu = document.createElement('div'), barraGiu = document.createElement('div'); barraSu.id = 'scelta-su'; barraGiu.id = 'scelta-giu'; barraSu.hidden = barraGiu.hidden = true;
+barraSu.innerHTML = '<div role="status"></div><button data-fai="tutte"></button>';
+barraGiu.innerHTML = `<p role="status"></p><div><button data-fai="manda-prese"${navigator.share ? '' : ' hidden'}>${SEGNI.condividi}<span>Condividi</span><small></small></button><button data-fai="copia-prese">${SEGNI.copia}<span>Copia nel telefono</span><small></small></button><button class="chiaro" data-fai="ferma-prese" hidden>Ferma</button></div>`;
+document.body.append(barraSu, barraGiu);
+const [bManda, bCopia, bFerma] = barraGiu.lastChild.children, scelteQui = () => prese.size ? listaQui().filter(f => prese.has(f.id)) : [];
+const fine = l => l.length && l.every(f => f.f) ? l.length === 1 ? 'o' : 'i' : l.length === 1 ? 'a' : 'e';
+const quantoPesa = b => b < 1e9 ? Math.max(1, Math.round(b / 1048576)).toLocaleString('it-IT') + ' MB' : (b / 1073741824).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' GB';
+const pesoManda = f => f.f || /\.gif$/i.test(f.n) ? f.s : Math.min(f.s || 3e6, 3e6), siPuo = f => siManda(f) && pesoManda(f) <= TETTO_MANDA && !nonVa.has(f.id);
+function gruppi(l) { const g = []; let q = null, p = 0; for (const f of l) { const w = pesoManda(f); if (!q || q.length === 10 || p + w > TETTO_MANDA) { g.push(q = []); p = 0; } q.push(f); p += w; } return g; }
+async function insieme(l, n, fai) { const c = l.slice(); await Promise.all(Array.from({ length: n }, async () => { while (c.length) await fai(c.shift()); })); }
+function iniziaScelta(l = []) {
+  if (scegliendo || !$('#pagina .griglia-foto')) return; document.activeElement?.blur?.();
+  scegliendo = true; prese = new Map(l.map(f => [f.id, f])); avviso = ''; $('#detto')?.classList.remove('vedi'); avanti({ dentro: true, scelta: true }, location.href);
+  document.body.classList.add('scegliendo'); barraSu.hidden = barraGiu.hidden = false; mettiTasti(); cambiata();
+}
+function finisciScelta() {
+  scegliendo = false; lavoro?.stop.abort(); lavoro = stesa = null; clearTimeout(attesaPronte); for (const x of pronte.values()) x.stop.abort(); pronte.clear(); prese.clear();
+  document.body.classList.remove('scegliendo'); barraSu.hidden = barraGiu.hidden = true; for (const b of document.querySelectorAll('#pagina .presa')) b.classList.remove('presa'); mettiTasti();
+}
+function segnaPrese() {
+  if (!scegliendo) return; const l = listaQui(), ci = new Set(l.map(f => f.id)); for (const k of [...prese.keys()]) if (!ci.has(k)) prese.delete(k);
+  for (const b of document.querySelectorAll('#pagina .griglia-foto .foto')) { const si = prese.has(l[+b.dataset.i]?.id); b.classList.toggle('presa', si); b.setAttribute('aria-pressed', si); }
+  segnaPresa(); contaPrese();
+}
+function segnaPresa() { const b = $('#presa'), si = prese.has(lista[ora]?.id); b.hidden = !(aperto && scegliendo); b.classList.toggle('si', si); b.setAttribute('aria-label', si ? 'Togli dalla scelta' : 'Aggiungi alla scelta'); }
+function contaPrese() {
+  const l = scelteQui(), n = l.length, g = gruppi(l.filter(siPuo)), primo = g[0]?.length || 0, resto = g.flat().length - primo, soli = navigator.share ? l.filter(f => !siPuo(f)) : [];
+  barraSu.style.height = ($('.testata')?.offsetHeight || 72) + 'px'; barraSu.firstChild.textContent = n ? `${n.toLocaleString('it-IT')} scelt${fine(l)}` : 'Scegli le foto';
+  barraSu.lastChild.textContent = n && n === listaQui().length ? 'Nessuna' : 'Tutte'; barraSu.lastChild.disabled = !!lavoro;
+  barraGiu.firstChild.textContent = lavoro?.riga || [avviso, soli.length && `${conta({ n: soli.length, v: soli.filter(f => f.f).length })} si ${soli.length === 1 ? 'può' : 'possono'} solo copiare`].filter(Boolean).join('\n');
+  bManda.disabled = !primo || !!lavoro; bCopia.disabled = !n || !!lavoro; bManda.lastChild.textContent = resto ? `prima ${primo}, poi ${resto}` : ''; bCopia.lastChild.textContent = n ? quantoPesa(l.reduce((a, f) => a + (f.s || 0), 0)) : '';
+  bFerma.hidden = !lavoro?.copia; bCopia.hidden = !!lavoro?.copia; bManda.hidden = !navigator.share || !!lavoro?.copia;
+}
+/* le prime da condividere si preparano mentre lui sceglie: al tocco partono subito */
+function cambiata() {
+  avviso = ''; segnaPrese(); clearTimeout(attesaPronte);
+  attesaPronte = setTimeout(() => { for (const [k, x] of pronte) if (!prese.has(x.f.id)) { x.stop.abort(); pronte.delete(k); } insieme((gruppi(scelteQui().filter(siPuo))[0] || []).filter(f => !f.f), 3, f => scegliendo && prese.has(f.id) && pronta(f).p.catch(() => {})); }, 450);
+}
+function pronta(f) {
+  const k = f.id + f.r; let x = pronte.get(k); if (x) return x; x = { f, stop: new AbortController(), n: 0 }; pronte.set(k, x);
+  x.p = daMandare(f, x.stop.signal, n => { x.n = n; x.passo?.(); }).then(b => x.file = b); x.p.catch(() => { if (pronte.get(k) === x) pronte.delete(k); }); return x;
+}
+const scegli = f => { if (!f || lavoro) return; prese.has(f.id) ? prese.delete(f.id) : prese.set(f.id, f); cambiata(); };
+async function condividiPrese() {
+  let g = gruppi(scelteQui().filter(siPuo))[0]; if (lavoro || !g) return; const io = lavoro = { stop: new AbortController() }; let atteso = false; avviso = '';
+  try {
+    if (!g.every(f => pronte.get(f.id + f.r)?.file)) {
+      atteso = true; let n = 0; const dico = (p = 0) => { if (lavoro !== io) return; io.riga = `Preparo ${Math.min(n + 1, g.length)} di ${g.length}` + (p ? `: ${p}%` : ''); contaPrese(); }; dico();
+      await insieme(g, 3, async f => { const x = pronta(f); x.passo = () => dico(x.n);
+        /* una foto che Dropbox non sa preparare non deve fermare le altre */
+        try { await x.p; } catch (e) { if (io.stop.signal.aborted || e?.rete || e?.scaduto || e?.stato >= 429 || e instanceof TypeError) throw e; nonVa.add(f.id); }
+        n++; dico(); });
+      if (lavoro !== io) return; g = g.filter(siPuo); if (!g.length) return;
+    }
+    let l = g.map(f => pronte.get(f.id + f.r).file); while (l.length > 1 && l.reduce((a, f) => a + f.size, 0) > TETTO_MANDA) { l = l.slice(0, -1); g = g.slice(0, -1); }
+    await navigator.share({ files: l }); if (lavoro !== io) return;
+    for (const f of g) { prese.delete(f.id); pronte.delete(f.id + f.r); } lavoro = null; if (!prese.size) return torna();
+    cambiata(); const k = scelteQui().filter(siPuo).length; avviso = `${g.length} condivis${fine(g)}` + (k ? `, ne ${k === 1 ? 'resta 1' : 'restano ' + k.toLocaleString('it-IT')}` : ''); salvaPosto();
+  } catch (e) {
+    if (lavoro !== io) return; const ci = g.every(f => pronte.get(f.id + f.r)?.file);
+    /* passati cinque secondi dal tocco Android vuole un altro tocco */
+    avviso = e?.name === 'AbortError' ? '' : !ci ? 'Non sono arrivate tutte: tocca Condividi per riprovare' : atteso && e?.name === 'NotAllowedError' ? `${g.length === 1 ? 'È pront' : 'Sono pront'}${fine(g)}: tocca Condividi` : 'Il telefono non riesce a condividerl' + fine(g);
+  } finally { if (lavoro === io) lavoro = null; if (scegliendo) contaPrese(); }
+}
+const NATURA = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', dng: 'image/x-adobe-dng', cr2: 'image/x-canon-cr2', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp', avi: 'video/x-msvideo', mpg: 'video/mpeg', mpeg: 'video/mpeg', wmv: 'video/x-ms-wmv', mts: 'video/mp2t', mkv: 'video/x-matroska', flv: 'video/x-flv' };
+async function copiaPrese() {
+  const l = scelteQui(); if (lavoro || !l.length) return; const io = lavoro = { copia: true, stop: new AbortController() }, fermo = io.stop.signal, fatte = []; let perse = 0, ultima = Promise.resolve(); avviso = '';
+  const chiede = l.length > 1 && !localStorage.getItem('ricordi-copia'), dico = () => { if (lavoro !== io) return; io.riga = `Copio ${Math.min(fatte.length + perse + 1, l.length).toLocaleString('it-IT')} di ${l.length.toLocaleString('it-IT')}` + (chiede ? '\nSe Chrome chiede il permesso, tocca Consenti' : ''); segnaPrese(); }; dico();
+  const acceso = await navigator.wakeLock?.request('screen').catch(() => null);
+  await insieme(l, 2, async f => {
+    for (let giro = 0; !fermo.aborted; giro++) try {
+      const b = await (await chiama(CONTENUTI + '/2/files/download', { arg: { path: f.id }, segnale: fermo })).blob(); if (fermo.aborted) return;
+      await (ultima = ultima.then(() => { const u = URL.createObjectURL(new Blob([b], { type: NATURA[f.n.split('.').pop().toLowerCase()] || 'application/octet-stream' })), a = document.createElement('a'); a.href = u; a.download = f.n; a.click(); setTimeout(() => URL.revokeObjectURL(u), 120000); return pausa(150); }));
+      fatte.push(f); prese.delete(f.id); return dico();
+    } catch { if (fermo.aborted) return; if (giro >= 2) { perse++; return dico(); } await pausa(1500 * (giro + 1)); }
+  });
+  acceso?.release().catch(() => {}); if (fatte.length > 1) localStorage.setItem('ricordi-copia', '1');
+  const n = fatte.length, copiate = n && (n === 1 ? '1 copiat' : n.toLocaleString('it-IT') + ' copiat') + fine(fatte);
+  /* finita, o lasciata a meta' con la X: lo dice in basso; se la scelta resta aperta lo dice la barra */
+  if (lavoro === io && prese.size) { lavoro = null; avviso = [copiate, perse && `${perse === 1 ? '1 non è arrivata' : perse.toLocaleString('it-IT') + ' non sono arrivate'}: tocca Copia per riprovare`].filter(Boolean).join(', '); segnaPrese(); return salvaPosto(); }
+  if (lavoro === io) { lavoro = null; torna(); } if (n) detto(`${n === 1 ? 'Copiat' + fine(fatte) : copiate} nel telefono: Galleria, album Download`);
+}
+/* strisciando di lato sulle foto se ne scelgono tante in fila; vicino ai bordi la pagina scorre da sola */
+function stendi() {
+  const alto = barraSu.offsetHeight + 6, basso = barraGiu.getBoundingClientRect().top - 6, b = document.elementFromPoint(stesa.px, Math.max(alto, Math.min(basso, stesa.py)))?.closest?.('.griglia-foto .foto'), n = b ? +b.dataset.i : stesa.n; if (n === stesa.n) return;
+  stesa.n = n; prese = new Map(stesa.prima); const l = listaQui(); for (let i = Math.min(stesa.i, n); i <= Math.max(stesa.i, n); i++) if (l[i]) stesa.si ? prese.set(l[i].id, l[i]) : prese.delete(l[i].id); segnaPrese();
+}
+function scorriStesa() {
+  if (!stesa?.via) return; const su = barraSu.offsetHeight + 56 - stesa.py, giu = stesa.py - barraGiu.getBoundingClientRect().top + 56, v = su > 0 ? -su : giu > 0 ? giu : 0;
+  if (v) { scrollBy(0, Math.max(-14, Math.min(14, v / 4))); stendi(); } requestAnimationFrame(scorriStesa);
+}
+document.addEventListener('pointerdown', e => { stesa = null; const b = scegliendo && !lavoro && !aperto && e.isPrimary && !e.button && e.target.closest?.('.griglia-foto .foto'); if (b) stesa = { i: +b.dataset.i, x: e.clientX, y: e.clientY }; });
+document.addEventListener('pointermove', e => {
+  if (!stesa || !e.isPrimary) return; const dx = Math.abs(e.clientX - stesa.x), dy = Math.abs(e.clientY - stesa.y);
+  if (!stesa.via) { if (Math.hypot(dx, dy) < 12) return; if (dx < dy) { stesa = null; return; } Object.assign(stesa, { via: true, prima: new Map(prese), si: !prese.has(listaQui()[stesa.i]?.id), n: -1, px: e.clientX, py: e.clientY }); requestAnimationFrame(scorriStesa); }
+  stesa.px = e.clientX; stesa.py = e.clientY; stendi();
+}, { passive: true });
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { if (stesa?.via) { giaTenuta = true; cambiata(); } stesa = null; });
+
 async function mettiCopertina(f, k, su) {
   const prima = scelte.get(k); scelte.set(k, { id: f.id, su });
   try { await salvaScelte(); } catch { prima ? scelte.set(k, prima) : scelte.delete(k); return detto('Non sono riuscito a salvarla: riprova'); }
@@ -716,7 +827,7 @@ async function mettiRiquadro(k) {
 }
 const DATENERE = '#pagina [data-apri],#pagina [data-i]'; let tenuta = null, attesaTenuta = 0, giaTenuta = false, tx = 0, ty = 0;
 const molla = () => { clearTimeout(attesaTenuta); tenuta = null; };
-const tieni = () => { const b = tenuta; molla(); if (b?.isConnected && $('#velo').hidden) { giaTenuta = true; b.dataset.apri ? scegliRiquadro(b.dataset.apri) : scegliCopertina(listaQui()[+b.dataset.i]); } };
+const tieni = () => { const b = tenuta; molla(); if (b?.isConnected && scegliendo) { if (b.dataset.i && !aperto && !lavoro) { giaTenuta = true; stesa = null; navigator.vibrate?.(18); apriVisore(listaQui(), +b.dataset.i); } } else if (b?.isConnected && $('#velo').hidden) { giaTenuta = true; b.dataset.apri ? scegliRiquadro(b.dataset.apri) : scegliCopertina(listaQui()[+b.dataset.i]); } };
 document.addEventListener('pointerdown', e => {
   molla(); giaTenuta = false; const b = e.isPrimary && !e.button && e.target.closest?.(DATENERE); if (!b) return;
   tenuta = b; tx = e.clientX; ty = e.clientY; attesaTenuta = setTimeout(tieni, 550);
@@ -742,6 +853,8 @@ async function mettiIcona() {
   foglio(`<h2>Metti l'icona sul telefono</h2><ol><li>Tocca i tre puntini del browser, in alto a destra.</li><li>Scegli «Aggiungi a schermata Home» o «Installa app».</li><li>Conferma con Installa.</li></ol>${android ? '<p>Se non trovi la voce, apri prima la pagina in Chrome.</p>' : ''}<div class="fila">${android ? `<a class="chiaro" style="text-decoration:none" href="intent://${QUI.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end">Apri in Chrome</a>` : ''}<button class="pieno" data-fai="chiudi-foglio">Ho capito</button></div>`);
 }
 const AZIONI = {
+  scegli: () => iniziaScelta(), presa: () => scegli(lista[ora]), 'manda-prese': condividiPrese, 'copia-prese': copiaPrese, 'ferma-prese': () => lavoro?.stop.abort(),
+  tutte: () => { const l = listaQui(); prese = prese.size === l.length ? new Map() : new Map(l.map(f => [f.id, f])); cambiata(); },
   mesi: () => fogliaMesi(), 'cerca-chat': () => fogliaCerca(),
   collega: chiediPermesso, cerca: () => { ricerca = ''; vai('cerca'); }, indietro, esci, menu, icona: mettiIcona, 'chiudi-foglio': chiudiFoglio,
   aggiorna: () => { chiudiFoglio(); guasto = ''; leggiDropbox(); },
@@ -759,6 +872,7 @@ document.addEventListener('click', e => {
   if (b.dataset.suona) return suonaVocale(b.closest('.vocale').dataset.v);
   if (b.dataset.chi !== undefined) return soloDi(b);
   if (b.dataset.vaiA) { const n = +b.dataset.vaiA, l = b.dataset.lampo; document.activeElement?.blur?.(); chiudiFoglio(); return vaiMessaggio(n, l); }
+  if (scegliendo) return scegli(listaQui()[+b.dataset.i]);
   document.activeElement?.blur?.(); lettore.pause(); apriVisore(listaQui(), +b.dataset.i);
 });
 
@@ -802,7 +916,7 @@ function sistema(dx = 0, morbido = 0) {
     q.el.style.transition = morbido ? `transform ${morbido}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pos(q, dx);
     if (i !== ora) { if (q.z !== 1) { q.z = 1; q.x = q.y = 0; q.tela.style.transition = 'none'; q.tela.style.transform = ''; } if (q.video) { q.video.remove(); q.video = null; q.el.querySelector('.avvia').hidden = false; } }
   }
-  $('#conto').textContent = (ora + 1).toLocaleString('it-IT') + ' di ' + lista.length.toLocaleString('it-IT');
+  $('#conto').textContent = (ora + 1).toLocaleString('it-IT') + ' di ' + lista.length.toLocaleString('it-IT'); segnaPresa();
 }
 const prossime = () => voglio([0, verso, 2 * verso, -verso, 3 * verso, 4 * verso].map(d => lista[ora + d]));
 function apriVisore(l, i) {
@@ -913,15 +1027,15 @@ visore.addEventListener('pointerup', alza); visore.addEventListener('pointercanc
 visore.addEventListener('contextmenu', e => e.preventDefault());
 /* senza questo, dopo una strisciata veloce Chrome crede che la pagina scorra ancora e si mangia il tocco seguente */
 for (const n of ['touchstart', 'touchmove']) visore.addEventListener(n, e => { if (e.cancelable && !e.target.closest('#sopra.vedi button, video')) e.preventDefault(); }, { passive: false });
-addEventListener('keydown', e => { if (PROPRIO && e.key === 'Escape') return; if (!aperto || foglioSopra) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
-addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; misuraTasti(); for (const q of quadri.values()) assesta(q); dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
+addEventListener('keydown', e => { if (PROPRIO && e.key === 'Escape') return; if (!aperto || foglioSopra) { if (e.key === 'Escape') scegliendo && $('#velo').hidden ? torna() : chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
+addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (scegliendo) contaPrese(); if (!aperto) return; misuraTasti(); for (const q of quadri.values()) assesta(q); dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && aperto && mioPieno) { mioPieno = false; chiudiVisore(); } });
 addEventListener('pagehide', salvaPosto);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return salvaPosto(); if (aperto) resta(); novita(15e3); });
 /* le cose nuove di Dropbox arrivano da sole: appena si torna nell'app e, mentre e' aperta, una volta al minuto */
 const novita = dopo => { if (permesso && !leggendo && Date.now() - ultimaLettura > dopo) { ultimaLettura = Date.now(); leggiDropbox(); } };
-setInterval(() => { if (document.visibilityState === 'visible' && completo && !senzaRete && !guasto && !aperto && $('#velo').hidden) novita(55e3); }, 10e3);
-function tornato() { if (foglioSopra) { foglioSopra = false; $('#velo').hidden = true; return; } if (!$('#velo').hidden) chiudiFoglio(); if (aperto) return spegniVisore(); firma = ''; disegna(); }
+setInterval(() => { if (document.visibilityState === 'visible' && completo && !senzaRete && !guasto && !aperto && !scegliendo && $('#velo').hidden) novita(55e3); }, 10e3);
+function tornato() { if (foglioSopra) { foglioSopra = false; $('#velo').hidden = true; return; } if (!$('#velo').hidden) chiudiFoglio(); if (aperto) { spegniVisore(); const p = poi; poi = null; return p?.(); } if (scegliendo) return finisciScelta(); firma = ''; disegna(); }
 if (!PROPRIO) addEventListener('popstate', tornato);
 addEventListener('online', () => { if (permesso && senzaRete) leggiDropbox(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; if (permesso && !aperto && !dove()) disegna(true); });
@@ -949,5 +1063,5 @@ let ultimaLettura = Date.now();
   const i = await leggi('indice').catch(() => null);
   if (i) { cartelle = new Map(i.cartelle.map(c => [c.k, c])); file = new Map(i.file.filter(f => veroFile(f.n)).map(f => { if (f.x) f.f = true; return [f.k, f]; })); cursore = i.v === 2 ? i.cursore : null; completo = i.completo; riassumi(); }
   const foto = riprendiPosto(); if (!esiste(dove())) history.replaceState(null, '', QUI);
-  disegna(); riapriFoto(foto); leggiDropbox(); setTimeout(sfoltisci, 8000);
+  disegna(); if (presePrima) iniziaScelta(listaQui().filter(f => presePrima.includes(f.id))); riapriFoto(foto); leggiDropbox(); setTimeout(sfoltisci, 8000);
 })();
