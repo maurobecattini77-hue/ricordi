@@ -169,33 +169,34 @@ const fotoDi = p => { const l = dentro.get(p) || []; if (!l.ordinata) { l.sort((
 const cartelleDi = p => (figli.get(p) || []).slice().sort((a, b) => ordine.compare(a.n, b.n));
 const salvaIndice = () => scrivi('indice', { cartelle: [...cartelle.values()], file: [...file.values()], cursore, completo, v: 2 }).catch(() => {});
 
+let rilettura = false;
 async function leggiDropbox() {
-  if (leggendo) return; leggendo = true; senzaRete = false; disegnaStato(); let visti = !cursore && file.size ? new Set() : null;
+  if (leggendo) return; leggendo = true; senzaRete = false; disegnaStato(); let visti = !cursore && file.size ? new Set() : null; rilettura = !!visti;
   try {
     if (!cursore) {
       const r = await (await chiama(API + '/2/files/list_folder', { corpo: { path: RADICE, limit: 2000 } })).json();
       metti(r.entries); riassumi(); disegna(true);
     }
-    let r, giri = 0;
+    let r, giri = 0, nuovi = visti ? 1 : 0;
     do {
       try { r = await (await chiama(API + (cursore ? '/2/files/list_folder/continue' : '/2/files/list_folder'), { corpo: cursore ? { cursor: cursore } : { path: RADICE, recursive: true, limit: 2000 } })).json(); }
       catch (e) { if (e.stato === 409 && cursore && /reset/.test(e.testo)) { cursore = visti = null; completo = false; cartelle.clear(); file.clear(); continue; } throw e; }
       let c = metti(r.entries); cursore = r.cursor; giri++;
       if (visti) { for (const v of r.entries) visti.add(v.path_lower); if (!r.has_more) { for (const q of [file, cartelle]) for (const k of [...q.keys()]) if (!visti.has(k) && k !== radice) { q.delete(k); tolte++; c++; } visti = null; } }
-      if (c) { riassumi(); disegna(true); }
+      nuovi += c; if (c) { riassumi(); disegna(true); }
       if (giri % 6 === 0 && r.has_more && !visti) await salvaIndice();
-      if (!r.has_more) { const primo = !completo; completo = true; if (primo) riassumi(); if (c || primo) await salvaIndice(); }
+      if (!r.has_more) { const primo = !completo; completo = true; if (primo) riassumi(); if (nuovi || primo) await salvaIndice(); nuovi = 0; }
     } while (!cursore || r.has_more);
   } catch (e) {
     if (e.scaduto) { permesso = null; await scrivi('permesso'); leggendo = false; return benvenuto('Dropbox chiede di nuovo il permesso.'); }
     if (visti) cursore = null;
     senzaRete = !!e.rete; if (!e.rete) { console.error(e); guasto = 'Dropbox non ha risposto come doveva. Riprova fra poco con Aggiorna.'; }
   }
-  leggendo = false; disegna(true);
+  leggendo = rilettura = false; disegna(true);
 }
-/* una cartella aperta prima che la lettura sia finita si legge subito da sola */
+/* una cartella aperta prima che la lettura (o la rilettura) sia finita si legge subito da sola */
 async function leggiCartella(p) {
-  if (completo || p === radice) return;
+  if (completo && !rilettura || p === radice) return;
   try {
     let r = await (await chiama(API + '/2/files/list_folder', { corpo: { path: p, limit: 2000 } })).json(), c = metti(r.entries);
     while (r.has_more) { r = await (await chiama(API + '/2/files/list_folder/continue', { corpo: { cursor: r.cursor } })).json(); c += metti(r.entries); }
