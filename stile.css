@@ -26,6 +26,8 @@ h2{font-size:21px;margin:26px 0 12px}
 .copertina{position:relative;display:block;width:100%;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#F3E3D2;box-shadow:0 2px 9px rgba(90,60,40,.13)}
 .copertina img,.foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .22s}
 img.pronta{opacity:1!important}
+/* un'immagine ancora vuota non si vede: Chrome le disegna attorno una linea grigia */
+img:not([src]){visibility:hidden}
 .copertina .vuota{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;color:#C9AF93;stroke-width:1.4}
 .cartella .nome{display:block;margin-top:8px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
 .cartella .quante{display:block;color:var(--piano);font-size:14px;margin-top:1px}
