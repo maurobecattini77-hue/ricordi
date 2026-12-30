@@ -331,12 +331,13 @@ const giaApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone
    li tiene lei, e il tasto indietro del telefono glielo passa il guardiano (CloseWatcher). Altrove resta la storia del browser. */
 const PROPRIO = giaApp && 'CloseWatcher' in window && /android/i.test(navigator.userAgent) && !/SamsungBrowser/i.test(navigator.userAgent);
 let passi = [], guardiano = null;
-/* il posto dov'era: cartella, altezza della pagina, ricerca e foto aperta. Chiusa con la X, o chiusa dal telefono per far posto ad altro,
-   Ricordi si riapre li'; dopo tre ore riparte dall'inizio */
-const POSTO = 'ricordi-posto', TIENE = 3 * 3600e3; let fermo = false;
+/* il posto dov'era: cartella, altezza della pagina, ricerca e foto aperta. Messa da parte, Ricordi resta li', anche se intanto il telefono
+   l'ha spenta per far posto ad altro (fino a tre ore). Chiusa davvero, con la X o con «Chiudi tutto», riparte dalla casa. Le due cose si
+   distinguono dalla storia della pagina: Chrome la rimette quando riprende un'app lasciata aperta, mentre un'app chiusa parte senza */
+const POSTO = 'ricordi-posto', TIENE = 3 * 3600e3;
 function salvaPosto() {
-  if (!PROPRIO || !permesso || fermo || !$('#pagina .schermata')) return;
-  try { localStorage.setItem(POSTO, JSON.stringify({ t: Date.now(), passi, s: history.state, u: location.href, qui: scrollY, y: [...altezze], ricerca, foto: aperto ? lista[ora]?.id : '' })); } catch {}
+  if (!PROPRIO || !permesso || !$('#pagina .schermata')) return;
+  try { if (!history.state) history.replaceState({ casa: true }, ''); localStorage.setItem(POSTO, JSON.stringify({ t: Date.now(), passi, s: history.state, u: location.href, qui: scrollY, y: [...altezze], ricerca, foto: aperto ? lista[ora]?.id : '' })); } catch {}
 }
 function avanti(stato, url) {
   if (!PROPRIO) return history.pushState({ ...stato, n: (history.state?.n || 0) + 1 }, '', url);
@@ -356,7 +357,7 @@ function guardia() {
 }
 function riprendiPosto() {
   if (!PROPRIO) return ''; let p = null; try { p = JSON.parse(localStorage.getItem(POSTO)); } catch {}
-  if (p && !(Date.now() - p.t < TIENE)) p = null;
+  if (!(history.state || location.hash) || p && !(Date.now() - p.t < TIENE)) { p = null; history.replaceState(null, '', QUI); }
   if (p) { passi = p.passi || []; history.replaceState(p.s, '', p.u); altezze = new Map(p.y); ricerca = p.ricerca || ''; }
   while (history.state?.visore && passi.length) { const x = passi.pop(); history.replaceState(x.s, '', x.u); }
   if (!esiste(dove())) { history.replaceState(null, '', QUI); p = null; }
@@ -371,7 +372,7 @@ document.body.append(tasti); document.body.classList.toggle('app', giaApp); $('#
 addEventListener('scroll', () => document.body.classList.toggle('scorsa', scrollY > 4), { passive: true });
 function mettiTasti() { tasti.firstChild.hidden = !aperto && !(permesso && dove()); tasti.classList.toggle('scuri', aperto); $('meta[name=theme-color]').content = aperto ? '#000000' : '#FFF6EA'; }
 function esci() {
-  salvaPosto(); fermo = true; window.close(); if (window.closed) return;
+  window.close(); if (window.closed) return;
   /* qui si arriva solo se la storia del browser ha gia' altre pagine, per esempio subito dopo aver collegato Dropbox */
   foglioSopra = false; $('#velo').hidden = true; if (aperto) spegniVisore();
   if (PROPRIO) { passi = []; history.replaceState(null, '', QUI); firma = ''; disegna(); guardia(); return detto('Per questa volta toglila dalle app aperte del telefono'); }
@@ -915,7 +916,7 @@ for (const n of ['touchstart', 'touchmove']) visore.addEventListener(n, e => { i
 addEventListener('keydown', e => { if (PROPRIO && e.key === 'Escape') return; if (!aperto || foglioSopra) { if (e.key === 'Escape') chiudiFoglio(); return; } if (e.key === 'ArrowRight' || e.key === ' ') gira(1); else if (e.key === 'ArrowLeft') gira(-1); else if (e.key === 'Escape') chiudiVisore(); });
 addEventListener('resize', () => { L = innerWidth; A = innerHeight; if (!aperto) return; misuraTasti(); for (const q of quadri.values()) assesta(q); dita.clear(); g = null; const q = quadri.get(ora); if (q && q.z > 1) ingrandisci(q, 1, 0, 0); sistema(); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && aperto && mioPieno) { mioPieno = false; chiudiVisore(); } });
-addEventListener('pagehide', salvaPosto); addEventListener('pointerdown', () => fermo = false, true);
+addEventListener('pagehide', salvaPosto);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return salvaPosto(); if (aperto) resta(); novita(15e3); });
 /* le cose nuove di Dropbox arrivano da sole: appena si torna nell'app e, mentre e' aperta, una volta al minuto */
 const novita = dopo => { if (permesso && !leggendo && Date.now() - ultimaLettura > dopo) { ultimaLettura = Date.now(); leggiDropbox(); } };
