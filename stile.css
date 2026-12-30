@@ -14,7 +14,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .testata.dentro h1{font-size:25px}
 .testata img{width:44px;height:44px;flex:none}
 .tondo{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none}
-.testata .tondo{background:var(--scheda);color:var(--viola);box-shadow:0 1px 5px rgba(90,60,40,.12)}
+.testata.dentro{padding-left:58px}.app .testata{padding-right:58px}.testata .cerca{min-width:0}
+.testata .tondo,#tasti .tondo{background:var(--scheda);color:var(--viola);box-shadow:0 1px 5px rgba(90,60,40,.12)}
 .sotto{color:var(--piano);font-size:15px;margin:-8px 0 16px 58px}
 .sotto span{display:block}
 h2{font-size:21px;margin:26px 0 12px}
@@ -83,7 +84,7 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .quadro .avvia{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:88px;height:88px;border-radius:50%;background:rgba(255,255,255,.92);color:#35264F;display:grid;place-items:center}
 .quadro .avvia svg{width:42px;height:42px;fill:currentColor;stroke:none;margin-left:5px}
 .quadro .scritta{position:absolute;left:24px;right:24px;top:calc(50% + 66px);text-align:center;color:#fff}
-#sopra{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:12px;color:#fff;padding:calc(var(--su) + 10px) calc(var(--dx) + 18px) 34px calc(var(--sx) + 10px);background:linear-gradient(rgba(0,0,0,.6),transparent);opacity:0;pointer-events:none;transition:opacity .18s}
+#sopra{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:12px;color:#fff;min-height:calc(var(--su) + 94px);padding:calc(var(--su) + 14px) calc(var(--dx) + 76px) 34px calc(var(--sx) + 76px);background:linear-gradient(rgba(0,0,0,.6),transparent);opacity:0;pointer-events:none;transition:opacity .18s}
 #sopra.vedi{opacity:1;pointer-events:auto}
 #conto{font-size:16px}
 .foglio .voce:active{background:#F6EFFA}
@@ -91,5 +92,12 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .foglio.scelta p{margin-bottom:6px}
 @media (orientation:landscape) and (max-height:500px){.foglio.scelta{max-width:600px;padding:16px 22px 12px}.scelta .voce{padding:9px 4px}.scelta .voce .copertina{width:72px}}
 .voce>span:last-child{min-width:0;overflow-wrap:anywhere}
+/* indietro e chiudi: sempre in vista, anche scorrendo; sulla foto scuri e leggeri per non disturbarla */
+#tasti{position:fixed;z-index:25;top:calc(var(--su) + 15px);left:calc(max(16px,(100vw - 1180px)/2 + 16px) + var(--sx));right:calc(max(16px,(100vw - 1180px)/2 + 16px) + var(--dx));height:0;display:flex;justify-content:space-between;pointer-events:none}
+#tasti .tondo{pointer-events:auto;touch-action:manipulation}
+#tasti [data-fai=esci]{margin-left:auto}
+#tasti.scuri{left:calc(var(--sx) + 16px);right:calc(var(--dx) + 16px)}
+#tasti.scuri .tondo{background:rgba(24,16,32,.52);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+#tasti .tondo:active{background:#F1E6F7}#tasti.scuri .tondo:active{background:rgba(24,16,32,.75)}
 #detto{position:fixed;left:50%;bottom:calc(var(--giu) + 26px);transform:translateX(-50%);z-index:40;background:var(--scheda);color:var(--testo);border-radius:24px;padding:13px 22px;width:max-content;max-width:calc(100vw - 32px);text-align:center;text-wrap:balance;box-shadow:0 4px 20px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
 #detto.vedi{opacity:1}
