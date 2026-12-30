@@ -15,6 +15,7 @@ const quante = n => n === 1 ? '1 foto' : n.toLocaleString('it-IT') + ' foto';
 const conta = r => r?.v && r.v === r.n ? r.n.toLocaleString('it-IT') + ' video' : quante(r?.n || 0);
 const SEGNI = {
   indietro: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  condividi: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.3 10.7l6.9-3.9M8.3 13.3l6.9 3.9"/></svg>',
   cerca: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   altro: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>',
   cartella: '<svg class="vuota" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
@@ -647,13 +648,50 @@ function detto(testo) {
 /* la foto aperta diventa la copertina della sua cartella, o di una delle cartelle piu' grandi che la contengono */
 const cartelleSopra = f => { const l = []; for (let m = madre(f.k); m.length > radice.length; m = madre(m)) l.push(m); return l; };
 const nomeCartella = k => cartelle.get(k)?.n || k.split('/').pop();
-function scegliCopertina() {
-  const f = lista[ora], l = aperto && f && !f.f ? cartelleSopra(f) : []; if (!l.length) return;
+/* ---------- condividere ----------
+   Il menu di Chrome sull'immagine manda la copia piccola e in piu' l'indirizzo della pagina: qui parte solo la foto (o il video), senza nessuna scritta.
+   Chrome accetta al massimo 50 MB per volta */
+const TETTO_MANDA = 50 * 1024 * 1024, siManda = f => !!navigator.share && !f.x;
+async function daMandare(f, segnale, passo) {
+  const nome = senzaCoda(f.n);
+  if (f.f) {
+    const r = await chiama(CONTENUTI + '/2/files/download', { arg: { path: f.id }, segnale }), l = r.body.getReader(), pezzi = []; let n = 0;
+    for (let x; !(x = await l.read()).done;) { pezzi.push(x.value); n += x.value.length; passo?.(Math.min(99, Math.round(n / f.s * 100))); }
+    return new File(pezzi, nome + (/\.webm$/i.test(f.n) ? '.webm' : '.mp4'), { type: /\.webm$/i.test(f.n) ? 'video/webm' : 'video/mp4' });
+  }
+  const b = /\.gif$/i.test(f.n) ? await originale(f, segnale) : await scaricaGrande(f, segnale); if (!b) throw new Error('niente');
+  /* Dropbox manda la copia come file qualsiasi: senza dire che e' una foto Android la rifiuta */
+  const coda = { 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp' }[b.type]; return new File([b], nome + (coda || '.jpg'), { type: coda ? b.type : 'image/jpeg' });
+}
+const rigaManda = f => { const mega = Math.max(1, Math.round(f.s / 1048576)), no = f.f && f.s > TETTO_MANDA; return `<button class="voce" id="manda"${no ? ' disabled' : ''}>${SEGNI.condividi}<span>Condividi ${f.f ? 'il video' : 'la foto'}<small>${no ? `Pesa ${mega} MB: da qui si arriva a 50` : f.f ? `Parte solo il video, ${mega} MB` : 'Parte solo la foto, senza scritte'}</small></span></button>`; };
+/* la foto si prepara appena si apre il foglio, il video (che pesa) solo quando si tocca */
+function accendiManda(f) {
+  const b = $('#manda'); if (!b || b.disabled) return; const s = b.querySelector('small'), scritta = s.textContent, stop = new AbortController(); let pronto = null, attesa = null;
+  const vivo = () => { const v = b.isConnected && !$('#velo').hidden; if (!v) stop.abort(); return v; };
+  const prepara = () => attesa ||= daMandare(f, stop.signal, n => { if (vivo()) s.textContent = `Lo preparo: ${n}%`; }).then(x => pronto = x).finally(() => attesa = null);
+  if (!f.f) prepara().catch(() => {});
+  b.onclick = async () => {
+    if (b.dataset.va) return; b.dataset.va = 1;
+    try {
+      if (!pronto) { s.textContent = f.f ? 'Lo preparo' : 'La preparo'; await prepara(); if (!vivo()) return; }
+      await navigator.share({ files: [pronto] }); if (vivo()) chiudiFoglio();
+    } catch (e) {
+      if (!vivo()) return; const gia = b.dataset.pronto;
+      /* passati cinque secondi dal tocco Android vuole un altro tocco */
+      if (pronto && e?.name === 'NotAllowedError' && !gia) { b.dataset.pronto = 1; b.classList.add('pronta'); s.textContent = f.f ? 'È pronto: tocca per mandarlo' : 'È pronta: tocca per mandarla'; }
+      else s.textContent = e?.name === 'AbortError' ? scritta : pronto ? 'Il telefono non riesce a condividerl' + (f.f ? 'o' : 'a') : `Non è arrivat${f.f ? 'o' : 'a'}: tocca per riprovare`;
+    } finally { delete b.dataset.va; }
+  };
+}
+/* dito tenuto premuto su una foto, in una cartella o a schermo intero */
+function scegliCopertina(f = lista[ora]) {
+  if (!f || f.a || f.c) return; const l = f.f ? [] : cartelleSopra(f), manda = siManda(f); if (!l.length && !manda) return;
   $('#sopra').classList.remove('vedi'); navigator.vibrate?.(18);
-  foglio(`<h2>Usa come copertina</h2><p>Tocca la cartella e la sua copertina cambia.</p>${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
-  foglioSopra = true; avanti({ dentro: true, visore: true, foglio: true }, location.href);
+  foglio((manda ? rigaManda(f) : '') + (l.length ? '<h2>Usa come copertina</h2><p>Tocca la cartella e la sua copertina cambia.</p>' : '') + `${l.map((k, i) => { const c = riassunto.get(k)?.cop, n = (figli.get(k) || []).length; return `<button class="voce" data-copri="${i}"><span class="copertina">${img(c, 1)}</span><span>${esc(nomeCartella(k))}<small>${c?.id === f.id ? 'Ha già questa foto' : i ? (n === 1 ? 'Contiene 1 cartella' : `Contiene ${n} cartelle`) : 'È la cartella di questa foto'}</small></span></button>`; }).join('')}<div class="fila"><button class="chiaro" data-fai="chiudi-foglio">Annulla</button></div>`);
+  if (aperto) { foglioSopra = true; avanti({ dentro: true, visore: true, foglio: true }, location.href); }
+  accendiManda(f);
   const v = $('#velo'); v.firstChild.classList.add('scelta'); for (const i of v.querySelectorAll('img[data-f]')) metteFoto(i);
-  for (const b of v.querySelectorAll('[data-copri]')) b.onclick = () => { if (!foglioSopra) return; chiudiFoglio(); mettiCopertina(f, l[+b.dataset.copri], +b.dataset.copri + 1); };
+  for (const b of v.querySelectorAll('[data-copri]')) b.onclick = () => { if ($('#velo').hidden) return; chiudiFoglio(); mettiCopertina(f, l[+b.dataset.copri], +b.dataset.copri + 1); };
 }
 async function mettiCopertina(f, k, su) {
   const prima = scelte.get(k); scelte.set(k, { id: f.id, su });
@@ -675,11 +713,11 @@ async function mettiRiquadro(k) {
   altezze.delete(''); if (!dove()) { firma = ''; disegna(); }
   detto(k ? `Fatto: «${nomeCartella(k)}» è nel riquadro iniziale` : 'Fatto: nessun riquadro iniziale');
 }
-let tenuta = null, attesaTenuta = 0, giaTenuta = false, tx = 0, ty = 0;
+const DATENERE = '#pagina [data-apri],#pagina [data-i]'; let tenuta = null, attesaTenuta = 0, giaTenuta = false, tx = 0, ty = 0;
 const molla = () => { clearTimeout(attesaTenuta); tenuta = null; };
-const tieni = () => { const b = tenuta; molla(); if (b?.isConnected && $('#velo').hidden) { giaTenuta = true; scegliRiquadro(b.dataset.apri); } };
+const tieni = () => { const b = tenuta; molla(); if (b?.isConnected && $('#velo').hidden) { giaTenuta = true; b.dataset.apri ? scegliRiquadro(b.dataset.apri) : scegliCopertina(listaQui()[+b.dataset.i]); } };
 document.addEventListener('pointerdown', e => {
-  molla(); giaTenuta = false; const b = e.isPrimary && !e.button && e.target.closest?.('#pagina [data-apri]'); if (!b) return;
+  molla(); giaTenuta = false; const b = e.isPrimary && !e.button && e.target.closest?.(DATENERE); if (!b) return;
   tenuta = b; tx = e.clientX; ty = e.clientY; attesaTenuta = setTimeout(tieni, 550);
 }, true);
 document.addEventListener('pointermove', e => { if (tenuta && Math.hypot(e.clientX - tx, e.clientY - ty) > 10) molla(); }, { passive: true });
@@ -687,7 +725,7 @@ for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, mol
 addEventListener('scroll', molla, { passive: true });
 /* il telefono segnala da se' il dito tenuto: niente menu del browser, si apre il nostro foglio */
 document.addEventListener('contextmenu', e => {
-  const b = e.target.closest?.('#pagina [data-apri]'); if (b || e.target.closest?.('#velo')) e.preventDefault();
+  const b = e.target.closest?.(DATENERE); if (b || e.target.closest?.('#velo')) e.preventDefault();
   if (b && (tenuta || e.pointerType === 'mouse')) { tenuta = b; tieni(); }
 });
 /* alzando il dito dopo averlo tenuto non si deve aprire anche la cartella */
@@ -822,7 +860,7 @@ visore.addEventListener('pointerdown', e => {
     const dx0 = xDi(q); sistema(dx0);
     g = { tipo: '', x: e.clientX, y: e.clientY, t: performance.now(), dx0, dx: dx0, dy: 0, qx: q.x, qy: q.y, tracce: [[performance.now(), e.clientX, e.clientY]], bersaglio: e.target };
     /* dito tenuto fermo sulla foto: si sceglie la copertina */
-    const mio = g; clearTimeout(attesaPremuto); attesaPremuto = setTimeout(() => { if (g !== mio || g.tipo || dita.size !== 1 || q.f.f || !cartelleSopra(q.f).length) return; dita.clear(); g = null; ultimoTocco = 0; clearTimeout(attesaTocco); sistema(0, Math.abs(dx0) > 1 ? 160 : 0); scegliCopertina(); }, 600);
+    const mio = g; clearTimeout(attesaPremuto); attesaPremuto = setTimeout(() => { if (g !== mio || g.tipo || dita.size !== 1 || !siManda(q.f) && (q.f.f || !cartelleSopra(q.f).length)) return; dita.clear(); g = null; ultimoTocco = 0; clearTimeout(attesaTocco); sistema(0, Math.abs(dx0) > 1 ? 160 : 0); scegliCopertina(); }, 600);
   } else if (dita.size === 2 && q.tela) {
     const [a, b] = [...dita.values()]; if (g && g.tipo === 'scorri') sistema(0);
     g = { tipo: 'pizzico', d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, z: q.z, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };

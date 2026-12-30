@@ -37,7 +37,7 @@ img:not([src]){visibility:hidden}
 .grande .fascia{position:absolute;inset:auto 0 0;padding:64px 18px 16px;color:#fff;background:linear-gradient(transparent,rgba(32,16,44,.78));text-shadow:0 1px 6px rgba(32,16,44,.6)}
 .grande .nome-grande{display:block;font-size:27px;line-height:1.15;overflow-wrap:anywhere}
 .grande .quante{display:block;font-size:15px;opacity:.94;margin-top:3px}
-.cartella,.grande{-webkit-touch-callout:none;touch-action:manipulation}
+.cartella,.grande,.foto{-webkit-touch-callout:none;touch-action:manipulation}
 .griglia-foto{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:0 calc(-16px - var(--dx)) 0 calc(-16px - var(--sx))}
 .foto{position:relative;aspect-ratio:1;background:#F0E1D1;overflow:hidden;display:block;width:100%}
 @media (orientation:landscape) and (max-height:500px){:root{--alto:6px}}
@@ -99,6 +99,8 @@ button.cerca{width:100%;margin:0 0 18px;color:#7B6A8C;font-size:17px}
 .foglio .voce:active{background:#F6EFFA}
 .voce .copertina{width:84px;flex:none;border-radius:12px}
 .foglio.scelta p{margin-bottom:6px}
+#manda{padding-top:2px}#manda+h2{margin-top:18px}#manda:disabled{opacity:.55}#manda+.fila{margin-top:12px}#manda.pronta{background:#F1E6F7;border-radius:16px;padding:14px 12px;border-bottom:0}
+@media (orientation:landscape) and (max-height:500px){#manda{padding:0 4px 9px}#manda+h2{margin:12px 0 2px;font-size:20px}#manda+h2+p{display:none}#manda.pronta{padding:8px 12px}}
 @media (orientation:landscape) and (max-height:500px){.foglio.scelta{max-width:600px;padding:16px 22px 12px}.scelta .voce{padding:9px 4px}.scelta .voce .copertina{width:72px}}
 .voce>span:last-child{min-width:0;overflow-wrap:anywhere}
 /* indietro e chiudi: sempre in vista, anche scorrendo; sulla foto scuri e leggeri per non disturbarla */
