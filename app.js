@@ -174,7 +174,12 @@ async function leggiCartella(p) {
 const nomeCassa = 'ricordi-piccole-1', nomeGrandi = 'ricordi-grandi-1';
 const chiaveFoto = (f, m) => QUI + '_foto/' + encodeURIComponent(f.id + '-' + f.r + (m ? '-m' : ''));
 const piccole = new Map(), attese = new Map(); let coda = [], inCorso = 0, sveglia = 0;
-const conserva = async (cassa, f, blob, m) => { try { await (await caches.open(cassa)).put(chiaveFoto(f, m), new Response(blob)); } catch {} };
+/* sul telefono restano solo le ultime foto guardate: oltre il tetto le piu' vecchie si buttano da sole, anche mentre si scorre */
+const TETTI = { [nomeCassa]: 60e6, [nomeGrandi]: 150e6 }; let nuovi = 0, sfoltendo = false;
+const conserva = async (cassa, f, blob, m) => {
+  try { await (await caches.open(cassa)).put(chiaveFoto(f, m), new Response(blob, { headers: { peso: String(blob.size) } })); } catch {}
+  nuovi += blob.size; if (nuovi > TETTI[nomeGrandi] / 8) { nuovi = 0; sfoltisci(); }
+};
 const dallaCassa = async (cassa, f, m) => { try { const r = await (await caches.open(cassa)).match(chiaveFoto(f, m)); return r ? await r.blob() : null; } catch { return null; } };
 function piccola(f, m) {
   const k = f.id + f.r + (m ? 'm' : ''), gia = piccole.get(k);
@@ -215,7 +220,13 @@ async function metteFoto(i) {
   if (i.dataset.m === '2') try { const b = await scaricaGrande(f); if (b && i.isConnected) { const g = URL.createObjectURL(b), n = new Image(); n.src = g; await n.decode(); i.src = g; i.classList.add('pronta'); setTimeout(() => URL.revokeObjectURL(g), 60000); } } catch {}
 }
 async function sfoltisci() {
-  for (const [n, max] of [[nomeCassa, 4000], [nomeGrandi, 120]]) try { const c = await caches.open(n), k = await c.keys(); if (k.length > max) for (const x of k.slice(0, k.length - Math.floor(max * .8))) await c.delete(x); } catch {}
+  if (sfoltendo) return; sfoltendo = true;
+  for (const n of [nomeCassa, nomeGrandi]) try {
+    const c = await caches.open(n), k = await c.keys(), pesi = await Promise.all(k.map(async x => +(await c.match(x))?.headers.get('peso') || (n === nomeGrandi ? 1e6 : 15e3)));
+    let tot = pesi.reduce((a, b) => a + b, 0); if (tot <= TETTI[n]) continue;
+    for (let i = 0; i < k.length && tot > TETTI[n] * .85; i++) { await c.delete(k[i]); tot -= pesi[i]; }
+  } catch {}
+  sfoltendo = false;
 }
 
 /* ---------- foto grandi ---------- */
